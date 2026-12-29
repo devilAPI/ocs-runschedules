@@ -216,3 +216,24 @@ def test_detail_endpoint_keeps_live_run_pending(db):
     )
     assert response.status_code == 200
     assert response.data["status"] == "pending"
+
+
+def test_cleanup_backstop_includes_log_diagnostics(db, tmp_path):
+    """The hourly cleanup path carries the same diagnostics as the fast
+    path, so every failure message tells the operator where the evidence
+    is (user report: bare 'worker lost (stale lock cleaned up)')."""
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    with override_settings(RUNSCHEDULES_WORKER_LOG_DIR=str(log_dir)):
+        run = _make_run(age_seconds=3600)
+        runner.worker_log_path(run.id).write_text(
+            "=== runschedules worker spawn: pid=555 "
+            "interpreter=/usr/sbin/apache2 ===\n"
+        )
+        cleaned = runner.cleanup_stale_locks()
+        assert cleaned, "stale lock should be cleaned"
+        run.refresh_from_db()
+        assert run.status == "failed"
+        assert "worker lost (stale lock cleaned up)" in run.detail
+        assert "pid=555" in run.detail
+        assert "/usr/sbin/apache2" in run.detail
