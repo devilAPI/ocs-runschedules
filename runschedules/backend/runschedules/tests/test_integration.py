@@ -64,10 +64,13 @@ def scheduled_task(db, monkeypatch, tmp_path):
     return scheduler, marker
 
 
-def _make_run():
+def _make_run(postpone_schedule=False):
     token = runner.try_acquire_lock(TASK_NAME)
     run = RunRequest.objects.create(
-        action_name=TASK_NAME, status="pending", lock_token=token
+        action_name=TASK_NAME,
+        status="pending",
+        lock_token=token,
+        postpone_schedule=postpone_schedule,
     )
     RunLock.objects.filter(key=TASK_NAME).update(run=run)
     return run
@@ -75,7 +78,8 @@ def _make_run():
 
 def test_real_core_command_executes(scheduled_task):
     scheduler, marker = scheduled_task
-    run = _make_run()
+    # opt in to postponing: core last_execution stays updated
+    run = _make_run(postpone_schedule=True)
 
     runner.execute_run(run.id)
 
@@ -96,12 +100,33 @@ def test_real_core_command_executes(scheduled_task):
     scheduler.refresh_from_db()
     assert scheduler.last_execution is not None
 
-    # the audit row reflects the outcome; the captured tail contains the
-    # core command's mirrored task logs (plain print() is not mirrored)
+    # the audit row reflects the outcome
     run.refresh_from_db()
     assert run.status == "done"
     assert run.exit_code == 0
     assert "completed successfully" in run.output_tail
+    assert not RunLock.objects.filter(key=TASK_NAME).exists()
+
+
+def test_schedule_preserved_by_default(scheduled_task):
+    """Default (toggle off): last_execution is restored after the run."""
+    scheduler, marker = scheduled_task
+    run = _make_run()  # postpone_schedule defaults to False
+
+    runner.execute_run(run.id)
+
+    assert marker.exists()  # the task really ran
+    scheduler.refresh_from_db()
+    assert scheduler.last_execution is None  # restored to the previous value
+
+    # core still wrote its history rows; only the schedule hint was restored
+    from automation.history.models import History
+
+    assert History.objects.filter(scheduler=scheduler, status=1).exists()
+
+    run.refresh_from_db()
+    assert run.status == "done"
+    assert "schedule preserved" in run.detail
     assert not RunLock.objects.filter(key=TASK_NAME).exists()
 
 

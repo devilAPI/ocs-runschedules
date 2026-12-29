@@ -49,6 +49,12 @@ class RunRequest(models.Model):
     detail = models.CharField(max_length=255, blank=True, default="")
     # Owner token of the RunLock held for this run (None after release).
     lock_token = models.UUIDField(null=True, blank=True, default=None)
+    # Whether the run may update core Scheduler.last_execution (postponing
+    # the next scheduled run). Default False: the worker restores the
+    # previous last_execution after the run so the regular schedule is
+    # preserved. Core always sets last_execution on a successful forced
+    # run, so "off" means an explicit restore, not the absence of a write.
+    postpone_schedule = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at"]

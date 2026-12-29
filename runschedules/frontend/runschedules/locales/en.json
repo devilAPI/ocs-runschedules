@@ -43,7 +43,8 @@
 		"confirm_body": "You are about to run \"{name}\" immediately, outside its schedule.",
 		"confirm_warn_recurrence": "This bypasses the configured recurrence.",
 		"confirm_warn_overlap": "The run may overlap the normal cron/systemd job if it fires at the same time.",
-		"confirm_warn_last_execution": "A successful run updates the core last_execution timestamp and therefore postpones the next scheduled run.",
+		"confirm_postpone_label": "A successful run updates the core last_execution timestamp and therefore postpones the next scheduled run",
+		"confirm_postpone_hint": "Default off: the previous last_execution value is restored after the run, so the regular schedule is preserved. Enable only if you want the next scheduled run postponed.",
 		"confirm_locked": "This action is currently locked by another run. The server will refuse a new run while the lock is held.",
 		"confirm_type_name": "Destructive action: type the action name \"{name}\" to confirm.",
 

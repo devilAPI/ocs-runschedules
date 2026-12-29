@@ -43,7 +43,8 @@
 		"confirm_body": "Vous allez exécuter « {name} » immédiatement, hors de sa planification.",
 		"confirm_warn_recurrence": "Cette exécution ignore la récurrence configurée.",
 		"confirm_warn_overlap": "L'exécution peut chevaucher la tâche cron/systemd normale si elle se déclenche au même moment.",
-		"confirm_warn_last_execution": "Une exécution réussie met à jour l'horodatage last_execution du core et retarde donc la prochaine exécution planifiée.",
+		"confirm_postpone_label": "Une exécution réussie met à jour l'horodatage core last_execution et retarde donc la prochaine exécution planifiée",
+		"confirm_postpone_hint": "Désactivé par défaut : la valeur précédente de last_execution est restaurée après l'exécution, la planification régulière est donc préservée. Activez uniquement si vous voulez retarder la prochaine exécution planifiée.",
 		"confirm_locked": "Cette action est actuellement verrouillée par une autre exécution. Le serveur refusera une nouvelle exécution tant que le verrou est tenu.",
 		"confirm_type_name": "Action destructive : saisissez le nom de l'action « {name} » pour confirmer.",
 

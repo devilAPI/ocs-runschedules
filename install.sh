@@ -150,9 +150,14 @@ run_manage() {
 }
 
 log "copying backend app -> $BACKEND_DIR/extensions/$EXT"
-rm -rf "${BACKEND_DIR:?}/extensions/$EXT"
-mkdir -p "$BACKEND_DIR/extensions"
-cp -r "$BACKEND_SRC" "$BACKEND_DIR/extensions/$EXT"
+# Preserve the .installed marker across upgrades: settings.py only loads the
+# app when the marker exists, while the core URLconf imports enabled
+# extensions' urls.py unconditionally — deleting the marker on an ENABLED
+# extension deadlocks every manage.py command (including 'extensions
+# install' itself) behind a RuntimeError from the models import.
+mkdir -p "$BACKEND_DIR/extensions/$EXT"
+find "$BACKEND_DIR/extensions/$EXT" -mindepth 1 ! -name '.installed' -delete
+cp -r "$BACKEND_SRC/." "$BACKEND_DIR/extensions/$EXT/"
 find "$BACKEND_DIR/extensions/$EXT" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 
 log "enrolling extension (install + enable, runs migrations)"

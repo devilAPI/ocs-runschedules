@@ -175,6 +175,9 @@ class RunActionView(APIView):
             requested_by=request.user if request.user.is_authenticated else None,
             status="pending",
             lock_token=token,
+            # default off: the worker restores last_execution afterwards so
+            # the regular schedule is preserved unless the operator opted in
+            postpone_schedule=bool((request.data or {}).get("postpone", False)),
         )
         RunLock.objects.filter(key=action_name, owner_token=token).update(run=run)
 

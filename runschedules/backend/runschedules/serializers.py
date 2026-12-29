@@ -24,6 +24,7 @@ class RunRequestSerializer(serializers.ModelSerializer):
             "duration_seconds",
             "exit_code",
             "detail",
+            "postpone_schedule",
         ]
 
     def get_requested_by_name(self, obj):

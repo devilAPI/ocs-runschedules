@@ -117,10 +117,39 @@ test("confirmRun posts once (never retried) and tracks the active run", async ()
 
 	assert.equal(posts.length, 1)
 	assert.equal(posts[0].url, "runschedules/run/purgeAgentLog/")
-	assert.deepEqual(posts[0].body, { confirm: "purgeAgentLog" })
+	assert.deepEqual(posts[0].body, { confirm: "purgeAgentLog", postpone: false })
 	assert.equal(ctx.showConfirm, false)
 	assert.equal(ctx.activeRuns.purgeAgentLog.id, 77)
 	assert.deepEqual(polled, { name: "purgeAgentLog", id: 77 })
+})
+
+test("postpone toggle defaults off, resets on open, and is sent when on", async () => {
+	const posts = []
+	const api = fakeApi({
+		http: {
+			get: async () => ({ data: { results: [] } }),
+			post: async (url, body) => {
+				posts.push(body)
+				return { data: { id: 78, status: "pending" } }
+			},
+		},
+	})
+	const { ctx } = await makeCtx(api)
+	ctx.pollRun = () => {}
+
+	// default off
+	ctx.openConfirm(ACTION)
+	assert.equal(ctx.postponeSchedule, false)
+	ctx.postponeSchedule = true
+	ctx.closeConfirm()
+	// reopening resets to off
+	ctx.openConfirm(ACTION)
+	assert.equal(ctx.postponeSchedule, false)
+
+	// opt in: the flag is sent to the backend
+	ctx.postponeSchedule = true
+	await ctx.confirmRun()
+	assert.deepEqual(posts[0], { confirm: "purgeAgentLog", postpone: true })
 })
 
 test("confirmRun maps 409/429/403 to operator-facing errors", async () => {
