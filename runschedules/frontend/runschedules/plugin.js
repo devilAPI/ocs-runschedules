@@ -112,6 +112,7 @@
 					window: window,
 					document: document,
 					http: api.http,
+					t,
 					labels: {
 						idle: t("runschedules.run_now"),
 						pending: "…",
@@ -120,21 +121,6 @@
 						failed: "✗",
 						skipped: "−",
 						locked: "🔒",
-					},
-					confirmFn: (name) =>
-						window.confirm(t("runschedules.core_page_confirm", { name })),
-					onError: (e) => {
-						const status = e?.response?.status
-						const detail = e?.response?.data?.detail
-						window.alert(
-							status === 409
-								? t("runschedules.error_already_running")
-								: status === 429
-									? t("runschedules.error_concurrency_cap")
-									: t("runschedules.error_start_failed", {
-											detail: detail || e?.message || String(e),
-										})
-						)
 					},
 				})
 			}
