@@ -166,8 +166,15 @@ test("offline / rate limit / malformed responses fail silently", async () => {
 		}),
 		null
 	)
-	// no fetch available at all
-	assert.equal(await fetchLatestRelease({ fetchImpl: null, storage }), null)
+	// no fetch available at all: stub the global so the test stays
+	// deterministic even when the repo exists and the network is up
+	const realFetch = globalThis.fetch
+	globalThis.fetch = undefined
+	try {
+		assert.equal(await fetchLatestRelease({ fetchImpl: null, storage }), null)
+	} finally {
+		globalThis.fetch = realFetch
+	}
 })
 
 test("a successful fetch primes the cache", async () => {

@@ -7,10 +7,11 @@
 // components, so this module performs a runtime DOM mount from
 // extension-owned JS. NO core file is modified. Limits, documented in the
 // README: the injection depends on core DOM structure (the
-// `#scheduler-datatable` table, its row markup and the per-row action
-// toolbar). A core update that changes that markup can break the button
-// silently; the extension's own Schedules page is the stable path. Every
-// lookup fails closed: missing table/rows/toolbars simply inject nothing.
+// `#scheduler-datatable` table, its row markup and the actions toolbar's
+// inner no-wrap flex container). A core update that changes that markup can
+// break the button silently; the extension's own Schedules page is the
+// stable path. Every lookup fails closed: missing table/rows/targets simply
+// inject nothing.
 //
 // The injected button uses the same POST endpoint as the Schedules page and
 // shows live status in the button label (idle -> pending -> running ->
@@ -42,22 +43,36 @@ export function matchRowActionName(row, actionNames) {
 	return null
 }
 
-// The per-row action toolbar of a core datatable row (BootstrapVue
-// b-button-toolbar renders as .btn-toolbar inside the actions cell).
-export function findRowToolbar(row) {
-	return row?.querySelector?.(".btn-toolbar") || null
+// The injection target inside a core datatable row: the inner no-wrap flex
+// container of the actions toolbar (`b-button-toolbar` renders
+// .btn-toolbar > div.d-flex.flex-nowrap > buttons). Injecting into the
+// toolbar ROOT made the button wrap onto a second line on rows whose icon
+// count differs (bootstrap .btn-toolbar wraps); injecting into the inner
+// flex container keeps the button inline and evenly placed on every row and
+// at every zoom/scaling. Falls back to the toolbar root when the inner
+// container is absent (fail-soft, still functional).
+export function findInjectionTarget(row) {
+	if (!row) return null
+	const toolbar = row.querySelector(".btn-toolbar")
+	if (!toolbar) return null
+	const inner = toolbar.querySelector("div.d-flex.flex-nowrap")
+	return inner || toolbar
 }
 
-// Inject one "Run now" button into a row toolbar. Idempotent: a row already
-// carrying our marker is left untouched. Returns the created button or null.
+// Inject one "Run now" button into a row's injection target. Idempotent: a
+// row already carrying our marker is left untouched. Returns the created
+// button or null. The button is styled no-wrap/no-shrink so it stays inline
+// with the core action icons at any scaling.
 export function injectButtonIntoRow(row, { label, onClick, doc }) {
-	const toolbar = findRowToolbar(row)
-	if (!toolbar) return null
-	if (toolbar.querySelector(`[${INJECTED_ATTR}]`)) return null
+	const target = findInjectionTarget(row)
+	if (!target) return null
+	if (target.querySelector(`[${INJECTED_ATTR}]`)) return null
 	const documentRef = doc || row.ownerDocument
 	const button = documentRef.createElement("button")
 	button.type = "button"
 	button.className = "btn btn-sm btn-outline-primary"
+	button.style.whiteSpace = "nowrap"
+	button.style.flexShrink = "0"
 	button.setAttribute(INJECTED_ATTR, "1")
 	button.textContent = label
 	button.addEventListener("click", (event) => {
@@ -65,7 +80,7 @@ export function injectButtonIntoRow(row, { label, onClick, doc }) {
 		event.stopPropagation()
 		onClick(button)
 	})
-	toolbar.appendChild(button)
+	target.appendChild(button)
 	return button
 }
 

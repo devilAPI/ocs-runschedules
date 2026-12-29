@@ -229,6 +229,13 @@ export async function createComponent(api) {
 			closeResult() {
 				this.resultRun = null
 			},
+
+			// Quick access to the core (native) Automated actions page. A
+			// header button fits better than a tab: the native page is a
+			// different route with its own content, not a view of this page.
+			goToNativePage() {
+				this.$router.push("/configurations/automations")
+			},
 		},
 
 		template: `
@@ -240,9 +247,18 @@ export async function createComponent(api) {
 					<div class="card mb-3">
 						<div class="card-header d-flex justify-content-between align-items-center">
 							<span>{{ $t('runschedules.actions_title') }}</span>
-							<button class="btn btn-sm btn-secondary" @click="load">
-								{{ $t('runschedules.refresh') }}
-							</button>
+							<span class="d-flex gap-2">
+								<button
+									class="btn btn-sm btn-outline-secondary"
+									:title="$t('runschedules.native_page_hint')"
+									@click="goToNativePage"
+								>
+									{{ $t('runschedules.native_page') }}
+								</button>
+								<button class="btn btn-sm btn-secondary" @click="load">
+									{{ $t('runschedules.refresh') }}
+								</button>
+							</span>
 						</div>
 						<div class="table-responsive">
 							<table class="table table-vcenter card-table">

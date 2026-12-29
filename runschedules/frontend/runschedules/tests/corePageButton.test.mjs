@@ -10,7 +10,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 
 import {
-	findRowToolbar,
+	findInjectionTarget,
 	injectButtonIntoRow,
 	installCorePageButton,
 	isCoreAutomationRoute,
@@ -35,6 +35,7 @@ class El {
 		this.isConnected = true
 		this.disabled = false
 		this.type = ""
+		this.style = {}
 	}
 
 	appendChild(child) {
@@ -87,17 +88,22 @@ class El {
 			const id = selector.slice(1)
 			return all.filter((e) => e.attributes.id === id)
 		}
-		if (selector.startsWith(".")) {
-			const cls = selector.slice(1)
-			return all.filter((e) =>
-				String(e.className || "").split(/\s+/).includes(cls)
-			)
-		}
 		if (selector.startsWith("[")) {
 			const attr = selector.slice(1, -1)
 			return all.filter((e) => attr in e.attributes)
 		}
-		return all.filter((e) => e.tagName === selector.toUpperCase())
+		// compound selector: tag.class1.class2 (classes optional)
+		const match = selector.match(/^([a-zA-Z]*)((?:\.[\w-]+)*)$/)
+		if (match) {
+			const tag = match[1] ? match[1].toUpperCase() : null
+			const classes = match[2] ? match[2].split(".").filter(Boolean) : []
+			return all.filter((e) => {
+				if (tag && e.tagName !== tag) return false
+				const have = String(e.className || "").split(/\s+/)
+				return classes.every((c) => have.includes(c))
+			})
+		}
+		return []
 	}
 
 	querySelectorAll(selector) {
@@ -110,7 +116,10 @@ class El {
 }
 
 function makeCorePage(actionNames) {
-	// doc > div#scheduler-datatable > table > tbody > tr > td... + toolbar
+	// doc > div#scheduler-datatable > table > tbody > tr > td... +
+	// td > div.btn-toolbar > div.d-flex.flex-nowrap > (core icon buttons)
+	// — mirrors the real Datatable markup, where the inner no-wrap flex
+	// container is the injection target that keeps buttons inline.
 	const doc = new El("document")
 	const tableDiv = doc.appendChild(new El("div"))
 	tableDiv.setAttribute("id", "scheduler-datatable")
@@ -126,6 +135,11 @@ function makeCorePage(actionNames) {
 		const tdActions = tr.appendChild(new El("td"))
 		const toolbar = tdActions.appendChild(new El("div"))
 		toolbar.className = "btn-toolbar"
+		const inner = toolbar.appendChild(new El("div"))
+		inner.className = "d-flex flex-row flex-nowrap align-items-center gap-1 mx-1"
+		// two core icon buttons, like edit + history
+		inner.appendChild(new El("button"))
+		inner.appendChild(new El("button"))
 		rows.push(tr)
 	}
 	return { doc, rows }
@@ -178,7 +192,7 @@ test("matchRowActionName finds the name cell, fails closed otherwise", () => {
 	assert.equal(matchRowActionName(null, ["purgeAgentLog"]), null)
 })
 
-test("injectButtonIntoRow is idempotent and needs a toolbar", () => {
+test("injectButtonIntoRow is idempotent, inline and needs a target", () => {
 	const { doc, rows } = makeCorePage(["purgeAgentLog"])
 	const button = injectButtonIntoRow(rows[0], {
 		label: "Run now",
@@ -187,6 +201,12 @@ test("injectButtonIntoRow is idempotent and needs a toolbar", () => {
 	})
 	assert.ok(button)
 	assert.equal(button.textContent, "Run now")
+	// injected into the inner no-wrap flex container, after the core icons,
+	// so it stays inline on every row regardless of icon count
+	const inner = rows[0].querySelector("div.d-flex.flex-nowrap")
+	assert.equal(button.parentNode, inner)
+	assert.equal(inner.children[inner.children.length - 1], button)
+	assert.equal(button.style.whiteSpace, "nowrap")
 	// second injection into the same row is a no-op
 	assert.equal(
 		injectButtonIntoRow(rows[0], { label: "Run now", onClick: () => {}, doc }),
@@ -201,10 +221,16 @@ test("injectButtonIntoRow is idempotent and needs a toolbar", () => {
 	)
 })
 
-test("findRowToolbar locates the .btn-toolbar element", () => {
+test("findInjectionTarget prefers the inner flex container, falls back to toolbar", () => {
 	const { rows } = makeCorePage(["a"])
-	assert.ok(findRowToolbar(rows[0]))
-	assert.equal(findRowToolbar(new El("tr")), null)
+	const target = findInjectionTarget(rows[0])
+	assert.equal(target.className.includes("flex-nowrap"), true)
+	// toolbar without inner container: fall back to the toolbar root
+	const tr = new El("tr")
+	const toolbar = tr.appendChild(new El("div"))
+	toolbar.className = "btn-toolbar"
+	assert.equal(findInjectionTarget(tr), toolbar)
+	assert.equal(findInjectionTarget(new El("tr")), null)
 })
 
 test("scanAndInject injects only into rows with known actions", () => {
