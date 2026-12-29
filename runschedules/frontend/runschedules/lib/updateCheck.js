@@ -1,3 +1,9 @@
+// SHARED SUITE MODULE — vendored byte-identical in ocs-winupdate-v3,
+// ocs-runschedules and ocs-pkgmgr (STYLEGUIDE.md, "Shared modules").
+// Extension-specific values come from lib/identity.js; do not edit this
+// file per extension. Any change must be applied to all three repos in the
+// same change set.
+//
 // Extension self-update notice: compare the installed extension version
 // against the latest release of the project on GitHub.
 //
@@ -11,11 +17,15 @@
 // network policy of its own, and a fleet of consoles polling a server-side
 // check would multiply the API traffic.
 
-export const GITHUB_REPO_URL = "https://github.com/devilAPI/ocs-runschedules"
-export const LATEST_RELEASE_API =
-	"https://api.github.com/repos/devilAPI/ocs-runschedules/releases/latest"
+import {
+	GITHUB_REPO_URL,
+	LATEST_RELEASE_API,
+	UPDATE_CACHE_KEY,
+} from "./identity.js"
+
+export { GITHUB_REPO_URL, LATEST_RELEASE_API }
 export const UPDATE_CHECK_TTL_MS = 60 * 60 * 1000
-const CACHE_KEY = "runschedules_latest_release"
+const CACHE_KEY = UPDATE_CACHE_KEY
 
 // "v1.2.3" / "1.2.3" -> [1, 2, 3]; null for anything that is not a plain
 // numeric triple.

@@ -1,22 +1,33 @@
-// RunSchedules page shell: permission gate, Schedules/History tabs, and the
-// "ocs-runschedules — Version & updates" card at the bottom of the page.
+// RunSchedules page shell: permission gate, Schedules/History/Settings tabs
+// (suite convention: Settings last, STYLEGUIDE.md "Page layout") and the
+// dismissible update notice.
 //
 // Permission model (backend remains authoritative):
-// - page + both tabs: runschedules.view_runrequest
+// - page + all tabs: runschedules.view_runrequest
 // - the "Run now" buttons inside the Schedules tab additionally require
 //   runschedules.add_runrequest (checked in RunschedSchedules.js)
+// Tabs are filtered per permission with the shared lib/tabPermissions.js
+// helpers (winupdate-v3 pattern); a requested ?tab= is honored when
+// authorized, otherwise the first authorized tab activates.
 // The localStorage permission cache fast path requires the view permission;
 // on a cache miss the page re-checks against the authoritative myaccount
 // endpoint and refreshes the cache (winupdate convention).
 import { LatestRequestGate } from "../lib/request.js"
 import { checkForUpdate } from "../lib/updateCheck.js"
+import { chooseActiveTab, filterAuthorizedTabs } from "../lib/tabPermissions.js"
+import { UPDATE_DISMISS_KEY_PREFIX } from "../lib/identity.js"
 import { CONSOLE_VERSION } from "../lib/version.js"
 
 export const PAGE_PERMISSIONS = ["runschedules_view_runrequest"]
 
-// Dismissal of the update notice is remembered per released version, so a
-// new release shows the notice again while "not now" stays dismissed.
-const DISMISS_KEY_PREFIX = "runschedules_update_dismissed_"
+// Per-tab permission map (lib/tabPermissions.js contract). All tabs show
+// run audit data or runner diagnostics, so all require the view permission;
+// the backend re-validates every endpoint anyway.
+export const TAB_PERMISSIONS = {
+	schedules: ["runschedules_view_runrequest"],
+	history: ["runschedules_view_runrequest"],
+	settings: ["runschedules_view_runrequest"],
+}
 
 export async function createComponent(api) {
 	const PageHeader = api.getComponent("PageHeader")
@@ -31,14 +42,15 @@ export async function createComponent(api) {
 		"/extensions/runschedules/components/RunschedHistory.js"
 	)
 	const RunschedHistory = await HistoryMod.createComponent(api)
-	const VersionMod = await api.importModule(
-		"/extensions/runschedules/components/RunschedVersionCard.js"
+	const SettingsMod = await api.importModule(
+		"/extensions/runschedules/components/RunschedSettings.js"
 	)
-	const RunschedVersionCard = await VersionMod.createComponent(api)
+	const RunschedSettings = await SettingsMod.createComponent(api)
 
 	const TABS = [
 		{ key: "schedules", label: "runschedules.tab_schedules" },
 		{ key: "history", label: "runschedules.tab_history" },
+		{ key: "settings", label: "runschedules.tab_settings" },
 	]
 
 	return {
@@ -50,12 +62,14 @@ export async function createComponent(api) {
 			Loader,
 			RunschedSchedules,
 			RunschedHistory,
-			RunschedVersionCard,
+			RunschedSettings,
 		},
 
 		data() {
 			return {
-				activeTab: "schedules",
+				activeTab: null,
+				requestedTab: null,
+				visibleTabs: [],
 				permissionsLoading: true,
 				canView: false,
 				errored: false,
@@ -69,7 +83,7 @@ export async function createComponent(api) {
 			this.gate = new LatestRequestGate()
 			const wanted = this.$route.query.tab
 			if (wanted && TABS.some((t) => t.key === wanted)) {
-				this.activeTab = wanted
+				this.requestedTab = wanted
 			}
 			this.checkPermissions()
 		},
@@ -95,7 +109,7 @@ export async function createComponent(api) {
 				try {
 					dismissed =
 						typeof localStorage !== "undefined" &&
-						localStorage.getItem(DISMISS_KEY_PREFIX + latest.version) === "1"
+						localStorage.getItem(UPDATE_DISMISS_KEY_PREFIX + latest.version) === "1"
 				} catch (e) {
 					dismissed = false
 				}
@@ -108,7 +122,7 @@ export async function createComponent(api) {
 				if (!version) return
 				try {
 					if (typeof localStorage !== "undefined") {
-						localStorage.setItem(DISMISS_KEY_PREFIX + version, "1")
+						localStorage.setItem(UPDATE_DISMISS_KEY_PREFIX + version, "1")
 					}
 				} catch (e) {
 					/* storage unavailable: ignore */
@@ -119,6 +133,8 @@ export async function createComponent(api) {
 				const set = granted instanceof Set ? granted : new Set(granted || [])
 				if (!PAGE_PERMISSIONS.every((p) => set.has(p))) {
 					this.canView = false
+					this.visibleTabs = []
+					this.activeTab = null
 					this.errormsg = this.$t("message.dont_have_right_to_see")
 					this.errored = true
 					return
@@ -126,6 +142,8 @@ export async function createComponent(api) {
 				this.canView = true
 				this.errored = false
 				this.errormsg = null
+				this.visibleTabs = filterAuthorizedTabs(TABS, set, TAB_PERMISSIONS)
+				this.activeTab = chooseActiveTab(this.visibleTabs, this.requestedTab)
 			},
 
 			async checkPermissions() {
@@ -193,7 +211,7 @@ export async function createComponent(api) {
 							></button>
 						</div>
 						<ul class="nav nav-tabs mb-3">
-							<li v-for="tab in tabs" :key="tab.key" class="nav-item">
+							<li v-for="tab in visibleTabs" :key="tab.key" class="nav-item">
 								<a
 									class="nav-link"
 									:class="{ active: activeTab === tab.key }"
@@ -206,19 +224,10 @@ export async function createComponent(api) {
 						</ul>
 						<RunschedSchedules v-if="activeTab === 'schedules'" />
 						<RunschedHistory v-else-if="activeTab === 'history'" />
-
-						<!-- Version & updates card: bottom of the page, always
-						     visible regardless of the active tab. -->
-						<RunschedVersionCard class="mt-4" />
+						<RunschedSettings v-else-if="activeTab === 'settings'" />
 					</template>
 				</div>
 			</div>
 		`,
-
-		computed: {
-			tabs() {
-				return TABS
-			},
-		},
 	}
 }
