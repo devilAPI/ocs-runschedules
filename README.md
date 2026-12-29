@@ -10,7 +10,7 @@ captured output, as a native Django + DRF + Vue extension, without core
 modifications.
 
 [![OCS Inventory 3.x](https://img.shields.io/badge/OCS%20Inventory-3.x-blueviolet)](https://github.com/OCSInventory-NG/OCSInventory-Server-Backend-Rework)
-[![Version](https://img.shields.io/badge/version-1.1.0-blue)](#releases)
+[![Version](https://img.shields.io/badge/version-1.1.1-blue)](#releases)
 [![License: GPLv2](https://img.shields.io/badge/license-GPLv2-green)](LICENSE)
 [![Backend](https://img.shields.io/badge/backend-Django%20%2B%20DRF-092e20)](https://www.django.com/)
 [![Frontend](https://img.shields.io/badge/frontend-Vue%203-42b883)](https://vuejs.org/)
