@@ -94,6 +94,21 @@ def test_actions_list_anonymous_denied(db, action):
     assert response.status_code in (401, 403)
 
 
+def test_actions_list_last_run_survives_many_newer_runs(db, action):
+    """Regression: a fixed [:500] slice hid older actions' last runs."""
+    own = RunRequest.objects.create(action_name="testAction", status="done")
+    RunRequest.objects.bulk_create(
+        RunRequest(action_name="filler", status="done") for _ in range(600)
+    )
+
+    response = _get(ActionsView, _user("view_runrequest"), "/runschedules/actions/")
+    entry = next(
+        r for r in response.data["results"] if r["name"] == "testAction"
+    )
+    assert entry["last_run"] is not None
+    assert entry["last_run"]["id"] == own.id
+
+
 def test_runs_list_filters(db, action):
     RunRequest.objects.create(action_name="testAction", status="done")
     RunRequest.objects.create(action_name="testAction", status="failed")

@@ -14,10 +14,20 @@ spawn + audit row), and spawn-failure cleanup.
 
 import pytest
 from django.contrib.auth.models import Permission, User
+from django.core.cache import cache
 from rest_framework.test import APIRequestFactory, force_authenticate
 
 from extensions.runschedules.models import RunLock, RunRequest
 from extensions.runschedules.views import RunActionView
+
+
+@pytest.fixture(autouse=True)
+def high_throttle(settings):
+    """Keep the run throttle out of unrelated tests; the throttle test
+    overrides the rate and clears the cache itself. (Test-DB rollbacks
+    reuse user pks, so throttle cache keys would otherwise collide.)"""
+    settings.RUNSCHEDULES_RUN_THROTTLE = "1000/min"
+    cache.clear()
 
 
 def _user(*codenames, username="runner", superuser=False):
@@ -127,6 +137,47 @@ def test_trigger_with_postpone_opt_in(db, action, monkeypatch):
     assert response.status_code == 202
     run = RunRequest.objects.get()
     assert run.postpone_schedule is True
+
+
+def test_postpone_must_be_a_real_boolean(db, action, monkeypatch):
+    """bool("false") is True — a string must be rejected, not misinterpreted."""
+    monkeypatch.setattr(
+        "extensions.runschedules.views.spawn_worker", lambda run_id: None
+    )
+    response = _post(_user("add_runrequest"), data={"postpone": "false"})
+    assert response.status_code == 400
+    assert not RunRequest.objects.exists()
+
+
+def test_non_object_body_is_400_not_500(db, action, monkeypatch):
+    monkeypatch.setattr(
+        "extensions.runschedules.views.spawn_worker", lambda run_id: None
+    )
+    response = _post(_user("add_runrequest"), data=[1, 2, 3])
+    assert response.status_code == 400
+    assert not RunRequest.objects.exists()
+
+
+def test_run_throttle_limits_repeated_triggers(db, monkeypatch, settings):
+    """Eleven rapid triggers by one user: the 11th is throttled (429)."""
+    settings.RUNSCHEDULES_MAX_CONCURRENT = 100
+    settings.RUNSCHEDULES_RUN_THROTTLE = "10/min"
+    cache.clear()
+    from automation.scheduler.models import Scheduler
+
+    for i in range(11):
+        Scheduler.objects.create(
+            name=f"throttleAction{i}", description="d", active=True, recurrence="daily"
+        )
+    monkeypatch.setattr(
+        "extensions.runschedules.views.spawn_worker", lambda run_id: None
+    )
+    user = _user("add_runrequest")
+    statuses = [
+        _post(user, action_name=f"throttleAction{i}").status_code for i in range(11)
+    ]
+    assert statuses[:10] == [202] * 10
+    assert statuses[10] == 429
 
 
 def test_concurrent_trigger_409(db, action, monkeypatch):

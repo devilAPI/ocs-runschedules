@@ -164,3 +164,37 @@ def test_output_tail_is_bounded(action, monkeypatch, settings):
     assert run.status == "done"
     assert len(run.output_tail) <= 16
     assert run.output_tail == "x" * 16
+
+
+def test_tail_buffer_keeps_only_the_tail():
+    """Memory stays bounded no matter how much is written."""
+    from extensions.runschedules.runner import TailBuffer
+
+    buf = TailBuffer(10)
+    for i in range(1000):
+        buf.write(f"line-{i}\n")
+    value = buf.getvalue()
+    assert len(value) <= 10
+    assert value.endswith(f"line-{999}\n"[-10:])
+    # flush is a no-op but must exist for logging.StreamHandler
+    buf.flush()
+
+
+def test_second_worker_does_not_execute_a_claimed_run(action, monkeypatch):
+    """Atomic claim: a second worker for the same run_id must not re-run."""
+    run = _make_run()
+    # simulate the first worker having claimed the run
+    RunRequest.objects.filter(pk=run.pk).update(status="running")
+
+    called = []
+
+    def spy(*args, **kwargs):
+        called.append(args)
+
+    monkeypatch.setattr("extensions.runschedules.runner.call_command", spy)
+
+    runner.execute_run(run.id)
+
+    assert called == []
+    run.refresh_from_db()
+    assert run.status == "running"  # untouched by the second worker

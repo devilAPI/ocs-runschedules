@@ -274,3 +274,44 @@ Rig state notes for the owner:
   URL loading), then restart the runserver if its autoreload crashed.
   install.sh now deletes folder contents except `.installed` instead of
   `rm -rf`.
+
+## 11. Code-review fixes (whole-repo review, all verified)
+
+A senior-review pass over the repo produced findings; all actionable ones
+are fixed and verified (50 backend + 54 frontend tests, live rig checks):
+
+1. `views.py` run POST: strict body validation — non-object JSON body → 400
+   (was AttributeError/500); `postpone` must be a real JSON boolean (was
+   `bool("false") == True`, silently inverting the toggle for API clients).
+   Verified live: string postpone → 400, array body → 400.
+2. `runner.py execute_run`: atomic run claim (`filter(pk, status="pending").
+   update(status="running")`) — a second worker for the same run_id can no
+   longer execute the task twice. Regression test included.
+3. `runner.py`: `TailBuffer` replaces `io.StringIO` — capture memory is now
+   bounded (keeps only the last N chars) instead of growing with the task's
+   total output. Unit test included.
+4. `views.py ActionsView`: latest-run-per-action via grouped `Max("id")`
+   query with `defer("output_tail")` — no more 500-row cap (older actions'
+   last runs were hidden) and no multi-MB row loads per request.
+   Regression test with 600 newer runs included.
+5. `runner.py _core_result`: result attribution now uses a History id mark
+   captured before the run (`id__gt`) instead of `date__gte`; the residual
+   limitation (a concurrent core cron run of the same action inside the
+   window can still flip the derived result) is documented in the
+   docstring — perfect attribution needs core changes.
+6. `plugin.js`: core-page button labels, confirm text and error alerts are
+   now translated from the locale files (active locale from the core's
+   `localStorage 'locale'`, browser-language fallback, en last). New locale
+   keys `core_page_confirm`, `error_start_failed` (en/fr/de). Verified live
+   with the console in French: injected button reads "Exécuter".
+7. `views.py RunActionView`: per-user throttle on the run POST
+   (`RUNSCHEDULES_RUN_THROTTLE`, default 10/min). Verified live: rapid
+   POSTs degrade 202 → 409 (lock) → 429 (throttle).
+8. Nits fixed: cap check-then-act documented as best-effort in code;
+   core-page observer now disconnects on `pagehide` (the returned stop()
+   was never called); history/schedules timestamps render locale-formatted
+   (`formatDate` in lib/runStatus.js) instead of raw ISO; README test
+   counts updated.
+9. Deliberately NOT changed: the coarse `add_runrequest` permission model
+   (spec decision — destructive actions can be gated per-deployment via
+   `RUNSCHEDULES_CONFIRM_ACTIONS`).

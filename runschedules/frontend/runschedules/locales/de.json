@@ -51,6 +51,8 @@
 		"error_already_running": "Diese Aktion läuft bereits (Sperre gehalten).",
 		"error_concurrency_cap": "Das globale Nebenläufigkeitslimit ist erreicht; warten Sie auf das Ende eines laufenden Laufs.",
 		"error_forbidden": "Sie dürfen keine Läufe auslösen.",
+		"error_start_failed": "Start des Laufs fehlgeschlagen: {detail}",
+		"core_page_confirm": "\"{name}\" jetzt ausführen?\n\nDies umgeht die konfigurierte Wiederholung und kann sich mit dem normalen Cron-Job überschneiden. Standardmäßig wird der Core-Zeitstempel last_execution danach wiederhergestellt: Der nächste geplante Lauf wird NICHT verschoben (Schalter auf der RunSchedules-Seite).",
 
 		"result_title": "Ergebnis des letzten Laufs",
 		"result_duration": "Dauer",
