@@ -4,7 +4,6 @@
 		"page_title": "RunSchedules — manuelle Ausführung automatisierter Aktionen",
 		"tab_schedules": "Zeitpläne",
 		"tab_history": "Verlauf",
-
 		"actions_title": "Automatisierte Aktionen",
 		"refresh": "Aktualisieren",
 		"col_name": "Name",
@@ -30,7 +29,6 @@
 		"details": "Details",
 		"prev": "Zurück",
 		"next": "Weiter",
-
 		"state_idle": "bereit",
 		"state_locked": "gesperrt (läuft)",
 		"state_pending": "ausstehend",
@@ -38,7 +36,6 @@
 		"state_done": "abgeschlossen",
 		"state_failed": "fehlgeschlagen",
 		"state_skipped": "übersprungen",
-
 		"confirm_title": "Aktion jetzt ausführen",
 		"confirm_body": "Sie sind dabei, \"{name}\" sofort auszuführen, außerhalb des Zeitplans.",
 		"confirm_warn_recurrence": "Dies umgeht die konfigurierte Wiederholung.",
@@ -47,18 +44,13 @@
 		"confirm_postpone_hint": "Standardmäßig aus: Der vorherige last_execution-Wert wird nach dem Lauf wiederhergestellt, der reguläre Zeitplan bleibt also erhalten. Nur aktivieren, wenn der nächste geplante Lauf verschoben werden soll.",
 		"confirm_locked": "Diese Aktion ist derzeit durch einen anderen Lauf gesperrt. Der Server verweigert einen neuen Lauf, solange die Sperre gehalten wird.",
 		"confirm_type_name": "Destruktive Aktion: Geben Sie den Aktionsnamen \"{name}\" zur Bestätigung ein.",
-
 		"error_already_running": "Diese Aktion läuft bereits (Sperre gehalten).",
 		"error_concurrency_cap": "Das globale Nebenläufigkeitslimit ist erreicht; warten Sie auf das Ende eines laufenden Laufs.",
 		"error_forbidden": "Sie dürfen keine Läufe auslösen.",
-		"error_start_failed": "Start des Laufs fehlgeschlagen: {detail}",
-		"core_page_confirm": "\"{name}\" jetzt ausführen?\n\nDies umgeht die konfigurierte Wiederholung und kann sich mit dem normalen Cron-Job überschneiden. Standardmäßig wird der Core-Zeitstempel last_execution danach wiederhergestellt: Der nächste geplante Lauf wird NICHT verschoben (Schalter auf der RunSchedules-Seite).",
-
 		"result_title": "Ergebnis des letzten Laufs",
 		"result_duration": "Dauer",
 		"result_exit_code": "Exit-Code",
 		"result_detail": "Detail",
-
 		"history_title": "Verlauf manueller Läufe",
 		"filter_all_actions": "Alle Aktionen",
 		"filter_all_statuses": "Alle Status",
@@ -69,7 +61,6 @@
 		"page_x_of_y": "Seite {page} / {total} — {count} Lauf/Läufe",
 		"detail_title": "Lauf",
 		"no_output": "Keine erfasste Ausgabe für diesen Lauf.",
-
 		"version_title": "ocs-runschedules — Version & Updates",
 		"version_installed": "Backend-Version (vom Server geladen)",
 		"version_backend_hint": "Vom Anwendungsserver gemeldet; leer bedeutet, dass der Server nach der Bereitstellung nicht neu gestartet wurde.",

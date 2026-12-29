@@ -13,15 +13,27 @@
 // stable path. Every lookup fails closed: missing table/rows/targets simply
 // inject nothing.
 //
-// The injected button uses the same POST endpoint as the Schedules page and
-// shows live status in the button label (idle -> pending -> running ->
-// done/failed) by polling the run detail endpoint.
+// The injected button opens the SAME confirmation modal as the plugin
+// Schedules page (lib/corePageModal.js — same markup classes, same i18n
+// keys, same postpone toggle default OFF, same typed confirmation for
+// destructive actions, same POST contract) and then shows live status in
+// the button label (idle -> pending -> running -> done/failed) by polling
+// the run detail endpoint.
 
 import { isActiveRun, POLL_INTERVAL_MS, POLL_MAX_ITERATIONS } from "./runStatus.js"
+import { openRunConfirmModal } from "./corePageModal.js"
 
 export const CORE_AUTOMATION_ROUTE = "/configurations/automations"
 export const DATATABLE_ID = "scheduler-datatable"
 const INJECTED_ATTR = "data-runschedules-injected"
+// Records which action a button was injected for. The core datatable
+// RECYCLES its <tr> elements across pagination (the row that showed action
+// A on page 1 shows action B on page 5), and an injected button survives
+// inside the recycled row because Vue does not manage foreign children.
+// The attribute lets a rescan detect the mismatch and replace the button;
+// the click handler additionally re-resolves the name from the row's
+// CURRENT content, so a stale button can never trigger the wrong action.
+const ACTION_ATTR = "data-runschedules-action"
 
 // True when the console is currently showing the core Automated actions
 // page. The console may be served under a base path prefix, so the check is
@@ -60,10 +72,13 @@ export function findInjectionTarget(row) {
 }
 
 // Inject one "Run now" button into a row's injection target. Idempotent: a
-// row already carrying our marker is left untouched. Returns the created
-// button or null. The button is styled no-wrap/no-shrink so it stays inline
-// with the core action icons at any scaling.
-export function injectButtonIntoRow(row, { label, onClick, doc }) {
+// row already carrying our marker is left untouched (scanAndInject replaces
+// stale buttons before calling this). Returns the created button or null.
+// The button is styled no-wrap/no-shrink so it stays inline with the core
+// action icons at any scaling. `actionName` is recorded on the button for
+// stale-detection on rescan; the click handler re-resolves the name from
+// the row at click time and never trusts this attribute for execution.
+export function injectButtonIntoRow(row, { label, onClick, doc, actionName }) {
 	const target = findInjectionTarget(row)
 	if (!target) return null
 	if (target.querySelector(`[${INJECTED_ATTR}]`)) return null
@@ -74,6 +89,7 @@ export function injectButtonIntoRow(row, { label, onClick, doc }) {
 	button.style.whiteSpace = "nowrap"
 	button.style.flexShrink = "0"
 	button.setAttribute(INJECTED_ATTR, "1")
+	if (actionName) button.setAttribute(ACTION_ATTR, actionName)
 	button.textContent = label
 	button.addEventListener("click", (event) => {
 		event.preventDefault()
@@ -85,7 +101,10 @@ export function injectButtonIntoRow(row, { label, onClick, doc }) {
 }
 
 // Scan the core datatable and inject buttons for every row whose action
-// name is known. Returns the number of buttons injected.
+// name is known. Returns the number of buttons injected. A row that already
+// carries our button is left untouched ONLY when the button's recorded
+// action still matches the row's current action name; otherwise the stale
+// button is removed and re-injected (recycled-row fix, see ACTION_ATTR).
 export function scanAndInject(root, { actionNames, label, onClick, doc }) {
 	const table = root?.querySelector?.(`#${DATATABLE_ID}`)
 	if (!table) return 0
@@ -94,10 +113,18 @@ export function scanAndInject(root, { actionNames, label, onClick, doc }) {
 	for (const row of rows) {
 		const name = matchRowActionName(row, actionNames)
 		if (!name) continue
+		const target = findInjectionTarget(row)
+		if (!target) continue
+		const existing = target.querySelector(`[${INJECTED_ATTR}]`)
+		if (existing) {
+			if (existing.getAttribute(ACTION_ATTR) === name) continue
+			existing.remove()
+		}
 		const button = injectButtonIntoRow(row, {
 			label,
 			doc,
-			onClick: (btn) => onClick(name, btn),
+			actionName: name,
+			onClick: (btn) => onClick(btn, name),
 		})
 		if (button) injected += 1
 	}
@@ -144,79 +171,156 @@ export function installCorePageButton(ctx) {
 		document: doc,
 		http,
 		labels,
-		confirmFn,
-		onError = () => {},
+		t, // translator: t(key, params) — same keys as the plugin modal
 		sleepFn = (ms) => new Promise((r) => setTimeout(r, ms)),
 	} = ctx
-	if (!windowRef || !doc || !http) return () => {}
+	if (!windowRef || !doc || !http || !t) return () => {}
 
 	let stopped = false
 	let observer = null
 	let actionNames = []
+	const actionsByName = new Map() // name -> {locked}
+	let confirmActions = new Set()
+	let openModal = null // guard: never stack two confirmation modals
+	let opening = false // synchronous guard while the context refresh awaits
 
 	const stop = () => {
 		stopped = true
 		if (observer) observer.disconnect()
+		if (openModal) {
+			openModal.close()
+			openModal = null
+		}
 	}
 
-	const refreshActionNames = async () => {
+	// Action names + lock state + the destructive-action list (settings
+	// endpoint, readable by any authenticated user). Failures degrade to
+	// empty sets: the server re-validates everything anyway.
+	const refreshContext = async () => {
 		try {
 			const res = await http.get("runschedules/actions/")
 			const results = res?.data?.results || []
 			actionNames = results.map((a) => a.name).filter(Boolean)
+			actionsByName.clear()
+			for (const a of results) {
+				if (a?.name) actionsByName.set(a.name, { locked: !!a.locked })
+			}
 		} catch (e) {
 			actionNames = []
+			actionsByName.clear()
+		}
+		try {
+			const res = await http.get("runschedules/settings/")
+			confirmActions = new Set(res?.data?.runner?.confirm_actions || [])
+		} catch (e) {
+			confirmActions = new Set()
 		}
 	}
 
-	const handleRunClick = async (name, button) => {
-		if (stopped) return
-		let confirmed = false
+	// Same error mapping as the plugin Schedules modal (same popup).
+	const mapRunError = (e) => {
+		const status = e?.response?.status
+		if (status === 409) return t("runschedules.error_already_running")
+		if (status === 429) return t("runschedules.error_concurrency_cap")
+		if (status === 403) return t("runschedules.error_forbidden")
+		return e?.response?.data?.detail || e?.message || String(e)
+	}
+
+	// Walk up to the enclosing <tr> (portable across real DOM and the
+	// test fake DOM: no reliance on Element.closest).
+	const findRowOf = (node) => {
+		let cur = node
+		while (cur && cur.tagName !== "TR") cur = cur.parentNode
+		return cur || null
+	}
+
+	const handleRunClick = async (button) => {
+		if (stopped || openModal || opening) return
+		opening = true
 		try {
-			confirmed = await confirmFn(name)
-		} catch (e) {
-			confirmed = false
+			// Refresh the context first so the modal's locked warning and the
+			// destructive-action list reflect the CURRENT server state, not the
+			// state at page load (the server re-validates everything anyway).
+			await refreshContext()
+		} finally {
+			opening = false
 		}
-		if (!confirmed || stopped) return
-		button.disabled = true
-		button.textContent = labels.pending
-		let run = null
-		try {
-			// NOT retried: a retry could start a second run
-			const res = await http.post(`runschedules/run/${encodeURIComponent(name)}/`, {
-				confirm: name,
-			})
-			run = res?.data || null
-		} catch (e) {
-			button.disabled = false
-			button.textContent = labels.idle
-			onError(e)
+		if (stopped || openModal) return
+		// Resolve the action from the row's CURRENT content at click time.
+		// The datatable recycles <tr> elements across pagination, so a name
+		// captured at injection time can belong to a different action (found
+		// in review: clicking "Run now" on page 5 executed the page-1 action
+		// in the same row position). Fail closed when nothing matches:
+		// better no run than a wrong-action run.
+		const row = findRowOf(button)
+		const name = row ? matchRowActionName(row, actionNames) : null
+		if (!name) {
+			console.warn(
+				"runschedules: clicked row matches no known action; refusing to run"
+			)
 			return
 		}
-		if (!run?.id) {
-			button.disabled = false
-			button.textContent = labels.idle
-			return
-		}
-		const final = await pollRunUntilFinal({
-			http,
-			runId: run.id,
-			button,
-			labels,
-			shouldStop: () => stopped,
-			sleepFn,
+		button.setAttribute(ACTION_ATTR, name)
+		openModal = openRunConfirmModal({
+			document: doc,
+			window: windowRef,
+			t,
+			actionName: name,
+			confirmRequired: confirmActions.has(name),
+			locked: actionsByName.get(name)?.locked || false,
+			onSubmit: async ({ postpone, confirm }) => {
+				// NOT retried: a retry could start a second run
+				try {
+					const res = await http.post(
+						`runschedules/run/${encodeURIComponent(name)}/`,
+						{ confirm, postpone }
+					)
+					return res?.data || null
+				} catch (e) {
+					throw new Error(mapRunError(e))
+				}
+			},
+			onSuccess: async (run) => {
+				openModal = null
+				if (!run?.id || stopped) return
+				button.disabled = true
+				button.textContent = labels.pending
+				const final = await pollRunUntilFinal({
+					http,
+					runId: run.id,
+					button,
+					labels,
+					shouldStop: () => stopped,
+					sleepFn,
+				})
+				button.disabled = false
+				if (final) {
+					button.textContent = labels[final.status] || labels.idle
+				} else if (!stopped) {
+					button.textContent = labels.idle
+				}
+			},
+			onClose: () => {
+				openModal = null
+			},
 		})
-		button.disabled = false
-		if (final) {
-			button.textContent = labels[final.status] || labels.idle
-		} else if (!stopped) {
-			button.textContent = labels.idle
-		}
 	}
 
+	// Retry the context load when it previously failed (empty action list):
+	// without action names no button can be injected, and a transient
+	// failure at page load must not leave the core page buttonless for the
+	// whole session. The cooldown bounds the retry rate.
+	let lastContextAttempt = 0
 	const rescan = () => {
 		if (stopped) return
 		if (!isCoreAutomationRoute(windowRef.location)) return
+		if (actionNames.length === 0 && Date.now() - lastContextAttempt > 5000) {
+			lastContextAttempt = Date.now()
+			refreshContext().then(() => {
+				if (!stopped) rescan()
+			})
+			return
+		}
 		scanAndInject(doc, {
 			actionNames,
 			label: labels.idle,
@@ -226,9 +330,9 @@ export function installCorePageButton(ctx) {
 	}
 
 	const start = async () => {
-		await refreshActionNames()
-		if (stopped) return
-		rescan()
+		// Install the observer FIRST: the datatable may render or re-render
+		// while the initial context fetch is in flight, and every mutation
+		// must trigger a rescan so no row is missed.
 		if (typeof MutationObserver === "function") {
 			observer = new MutationObserver(() => rescan())
 			observer.observe(doc.body || doc.documentElement, {
@@ -242,6 +346,10 @@ export function installCorePageButton(ctx) {
 		// Disconnect on page hide (navigation away / tab close / logout
 		// redirect) so no observer or poller outlives the page.
 		windowRef.addEventListener?.("pagehide", stop)
+		await refreshContext()
+		lastContextAttempt = Date.now()
+		if (stopped) return
+		rescan()
 	}
 
 	start()

@@ -315,3 +315,45 @@ are fixed and verified (50 backend + 54 frontend tests, live rig checks):
 9. Deliberately NOT changed: the coarse `add_runrequest` permission model
    (spec decision — destructive actions can be gated per-deployment via
    `RUNSCHEDULES_CONFIRM_ACTIONS`).
+
+## §12 Core-page modal + recycled-row wrong-action fix (2026-12-29)
+
+1. **Core-page button now opens the same confirmation modal as the plugin
+   Schedules page** (requested): new `lib/corePageModal.js` builds the modal
+   with plain DOM (extension JS cannot mount Vue components outside the
+   console app tree) using the same bootstrap classes, i18n keys, postpone
+   toggle (default OFF), typed confirmation for destructive actions, inline
+   error display and POST contract `{confirm, postpone}` as the Vue modal in
+   `components/RunschedSchedules.js`. `lib/corePageButton.js` was rewritten
+   around it (context refresh on click, 409/429/403 error mapping identical
+   to the plugin, live status polled into the button label, no stacked
+   modals, observer disconnected on `pagehide`).
+2. **BLOCKER found and fixed — wrong-action runs from recycled rows.** The
+   core datatable reuses its `<tr>` elements positionally across pagination
+   (verified live: the row showing `runschedulesCleanup` on page 5 is the
+   same DOM node that showed `dynaGroups.DynaGroups` on page 1). Injected
+   buttons survive inside recycled rows (Vue does not manage foreign
+   children) and the idempotency marker made the rescan skip them, so the
+   button kept its injection-time action-name closure: clicking "Run now" on
+   page 5 executed the page-1 action in the same row position (this caused
+   real wrong-action `dynaGroups.DynaGroups` runs during earlier
+   verification). Fix, two layers in `lib/corePageButton.js`:
+   - the click handler re-resolves the action name from the row's CURRENT
+     content (`matchRowActionName` after a context refresh) and fails closed
+     when nothing matches — a stale button can never trigger the wrong
+     action;
+   - `scanAndInject` records the action on the button
+     (`data-runschedules-action`) and REPLACES any injected button whose
+     recorded action no longer matches its row (also prevents status-label
+     leakage across recycled rows).
+   Additionally the MutationObserver is now installed before the initial
+   context fetch, and an empty action list triggers a cooldown-bounded
+   context retry, so a transient failure at page load no longer leaves the
+   core page buttonless. Regression tests added (recycled-row replacement,
+   click-time resolution, fail-closed); 60/60 frontend tests pass.
+3. **Live verification** (Playwright against the rig, raw output): modal
+   opens for the correct action on every visible row of page 5 and after
+   navigating back to page 1; POST → 202, run created for the clicked action
+   with `postpone_schedule=false`, button label → "✓"; held lock → 409, modal
+   stays open with the inline error; French locale renders the translated
+   modal naming the correct action. No stale locks left behind.

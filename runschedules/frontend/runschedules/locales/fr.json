@@ -4,7 +4,6 @@
 		"page_title": "RunSchedules — exécution manuelle des actions automatisées",
 		"tab_schedules": "Planifications",
 		"tab_history": "Historique",
-
 		"actions_title": "Actions automatisées",
 		"refresh": "Actualiser",
 		"col_name": "Nom",
@@ -30,7 +29,6 @@
 		"details": "Détails",
 		"prev": "Précédent",
 		"next": "Suivant",
-
 		"state_idle": "inactif",
 		"state_locked": "verrouillé (en cours)",
 		"state_pending": "en attente",
@@ -38,7 +36,6 @@
 		"state_done": "terminé",
 		"state_failed": "échec",
 		"state_skipped": "ignoré",
-
 		"confirm_title": "Exécuter l'action maintenant",
 		"confirm_body": "Vous allez exécuter « {name} » immédiatement, hors de sa planification.",
 		"confirm_warn_recurrence": "Cette exécution ignore la récurrence configurée.",
@@ -47,18 +44,13 @@
 		"confirm_postpone_hint": "Désactivé par défaut : la valeur précédente de last_execution est restaurée après l'exécution, la planification régulière est donc préservée. Activez uniquement si vous voulez retarder la prochaine exécution planifiée.",
 		"confirm_locked": "Cette action est actuellement verrouillée par une autre exécution. Le serveur refusera une nouvelle exécution tant que le verrou est tenu.",
 		"confirm_type_name": "Action destructive : saisissez le nom de l'action « {name} » pour confirmer.",
-
 		"error_already_running": "Cette action est déjà en cours d'exécution (verrou tenu).",
 		"error_concurrency_cap": "Le plafond global de concurrence est atteint ; attendez la fin d'une action en cours.",
 		"error_forbidden": "Vous n'êtes pas autorisé à déclencher des exécutions.",
-		"error_start_failed": "Échec du démarrage de l'exécution : {detail}",
-		"core_page_confirm": "Exécuter « {name} » maintenant ?\n\nCette exécution ignore la récurrence configurée et peut chevaucher la tâche cron normale. Par défaut, l'horodatage core last_execution est restauré ensuite : la prochaine exécution planifiée n'est PAS retardée (option disponible sur la page RunSchedules).",
-
 		"result_title": "Résultat de la dernière exécution",
 		"result_duration": "Durée",
 		"result_exit_code": "Code de sortie",
 		"result_detail": "Détail",
-
 		"history_title": "Historique des exécutions manuelles",
 		"filter_all_actions": "Toutes les actions",
 		"filter_all_statuses": "Tous les statuts",
@@ -69,7 +61,6 @@
 		"page_x_of_y": "Page {page} / {total} — {count} exécution(s)",
 		"detail_title": "Exécution",
 		"no_output": "Aucune sortie capturée pour cette exécution.",
-
 		"version_title": "ocs-runschedules — Version & mises à jour",
 		"version_installed": "Version backend (chargée par le serveur)",
 		"version_backend_hint": "Reportée par le serveur d'application ; vide signifie que le serveur n'a pas été redémarré après le déploiement.",

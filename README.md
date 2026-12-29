@@ -41,7 +41,7 @@ audit trail with the captured output.
 | Capability | Details |
 |---|---|
 | Run now from console | Every action visible in Configuration → General → Automated actions can be triggered from the extension's **Schedules** page |
-| Core-page button | A **Run now** button on the original core Automated actions page, injected at runtime (no core file modified; see [Limits](#compatibility-and-limits)) |
+| Core-page button | A **Run now** button on the original core Automated actions page, injected at runtime (no core file modified; see [Limits](#compatibility-and-limits)). It opens the **same confirmation modal** as the Schedules page (recurrence/overlap warnings, postpone toggle default off, typed confirmation for destructive actions, inline errors) and shows live status in the button label |
 | Live status | pending → running → done/failed chips, bounded polling, result panel with duration, exit code and captured output tail |
 | Execution history | Filterable audit list (action, status, user) with a detail drawer showing the captured stdout/stderr tail |
 | Audit trail | Every run records who, when, which action, duration, exit code, result and output tail — including runs triggered via API tokens |
@@ -274,7 +274,12 @@ and `last_execution` were written, and the audit row reflects the outcome.
   `.btn-toolbar > div.d-flex.flex-nowrap`); a core update that changes that
   markup can break the button **silently** — the extension's own Schedules
   page is the stable path. The injection fails closed: missing
-  table/rows/targets inject nothing and break nothing. Menu icons must be
+  table/rows/targets inject nothing and break nothing. Because the core
+  datatable **recycles its row elements across pagination**, the button
+  re-resolves the action name from the row's current content at click time
+  (and a rescan replaces any button whose recorded action no longer matches
+  its row), so a button can never trigger the action of a previous page.
+  Menu icons must be
   part of the core's registered icon set (`src/main.js library.add`) or they
   render nothing.
 - Forced runs only execute **active** actions (core semantics); inactive

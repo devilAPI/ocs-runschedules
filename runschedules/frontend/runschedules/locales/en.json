@@ -4,7 +4,6 @@
 		"page_title": "RunSchedules — manual run of automated actions",
 		"tab_schedules": "Schedules",
 		"tab_history": "History",
-
 		"actions_title": "Automated actions",
 		"refresh": "Refresh",
 		"col_name": "Name",
@@ -30,7 +29,6 @@
 		"details": "Details",
 		"prev": "Previous",
 		"next": "Next",
-
 		"state_idle": "idle",
 		"state_locked": "locked (running)",
 		"state_pending": "pending",
@@ -38,7 +36,6 @@
 		"state_done": "done",
 		"state_failed": "failed",
 		"state_skipped": "skipped",
-
 		"confirm_title": "Run action now",
 		"confirm_body": "You are about to run \"{name}\" immediately, outside its schedule.",
 		"confirm_warn_recurrence": "This bypasses the configured recurrence.",
@@ -47,18 +44,13 @@
 		"confirm_postpone_hint": "Default off: the previous last_execution value is restored after the run, so the regular schedule is preserved. Enable only if you want the next scheduled run postponed.",
 		"confirm_locked": "This action is currently locked by another run. The server will refuse a new run while the lock is held.",
 		"confirm_type_name": "Destructive action: type the action name \"{name}\" to confirm.",
-
 		"error_already_running": "This action is already running (lock held).",
 		"error_concurrency_cap": "The global concurrency cap is reached; wait for a running action to finish.",
 		"error_forbidden": "You are not allowed to trigger runs.",
-		"error_start_failed": "Run failed to start: {detail}",
-		"core_page_confirm": "Run \"{name}\" now?\n\nThis bypasses the configured recurrence and may overlap the normal cron job. By default the core last_execution timestamp is restored afterwards, so the next scheduled run is NOT postponed (toggle available on the RunSchedules page).",
-
 		"result_title": "Last run result",
 		"result_duration": "Duration",
 		"result_exit_code": "Exit code",
 		"result_detail": "Detail",
-
 		"history_title": "Manual run history",
 		"filter_all_actions": "All actions",
 		"filter_all_statuses": "All statuses",
@@ -69,7 +61,6 @@
 		"page_x_of_y": "Page {page} / {total} — {count} run(s)",
 		"detail_title": "Run",
 		"no_output": "No captured output for this run.",
-
 		"version_title": "ocs-runschedules — Version & updates",
 		"version_installed": "Backend version (loaded by the server)",
 		"version_backend_hint": "Reported by the application server; empty means the server was not restarted after deployment.",
