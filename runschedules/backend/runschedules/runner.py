@@ -223,7 +223,9 @@ def cleanup_stale_locks(now=None, dry_run=False):
         run = lock.run
         if run is not None and run.status in ("pending", "running"):
             run.status = "failed"
-            run.detail = "worker lost (stale lock cleaned up)"
+            run.detail = _dead_worker_detail(
+                run, "worker lost (stale lock cleaned up)"
+            )
             run.finished_at = now
             run.lock_token = None
             run.save(
@@ -290,6 +292,24 @@ def spawn_worker(run_id):
         return proc
 
 
+def _dead_worker_detail(run, reason):
+    """Failure detail for a dead worker, with log diagnostics attached.
+
+    Shared by reap_dead_worker (fast path, status endpoints) and
+    cleanup_stale_locks (hourly backstop) so EVERY failure path tells the
+    operator where the evidence is.
+    """
+    log_path = worker_log_path(run.id)
+    tail = worker_log_tail(run.id)
+    if tail:
+        loginfo = f"log: {tail}"
+    elif log_path.exists():
+        loginfo = f"log {log_path} exists but is empty"
+    else:
+        loginfo = f"no log file at {log_path}"
+    return f"{reason}; {loginfo}"[:255]
+
+
 def reap_dead_worker(run, now=None):
     """Fail fast when the worker process for ``run`` is gone.
 
@@ -326,15 +346,7 @@ def reap_dead_worker(run, now=None):
         reason = f"worker lost (no heartbeat for {timeout}s)"
     if now - reference <= timedelta(seconds=timeout):
         return False
-    log_path = worker_log_path(run.id)
-    tail = worker_log_tail(run.id)
-    if tail:
-        loginfo = f"log: {tail}"
-    elif log_path.exists():
-        loginfo = f"log {log_path} exists but is empty"
-    else:
-        loginfo = f"no log file at {log_path}"
-    detail = f"{reason}; {loginfo}"
+    detail = _dead_worker_detail(run, reason)
     run.status = "failed"
     run.detail = detail[:255]
     run.finished_at = now
