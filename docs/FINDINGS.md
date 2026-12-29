@@ -177,3 +177,51 @@ Not yet verified (requires the rig): extension enroll/enable on a live
 server, migrations against PostgreSQL, the mounted URL table, pytest on
 the rig DB, the console pages in a browser, and the core-page button
 against the real core DOM.
+
+## 8. Rig verification evidence (2026-12-29, rig back up)
+
+Deployed commit 9bcf71f to the shared rig (192.168.122.50) per RIG-HOWTO:
+
+- Backend copied to `/opt/ocs-backend/extensions/runschedules/`, enrolled
+  via `manage.py extensions install runschedules --noinput --enable`
+  (migration `runschedules.0001_initial` applied on PostgreSQL),
+  `runschedules_setup` created the `runschedulesCleanup` Scheduler row.
+  The shared runserver was down (rig had been restarted); started it per
+  RIG.md — no other tenant was interrupted.
+- `pytest extensions/runschedules -q` on the rig → **42 passed**
+  (real PostgreSQL).
+- Live API (knox token; see note below): `GET /runschedules/actions/`
+  lists all 21 core + extension actions; `POST .../run/runschedulesCleanup/`
+  → 202 → worker subprocess ran the real core command → run `done`,
+  exit 0, captured output tail present; **core History rows (start +
+  success) and `Scheduler.last_execution` written by core**. Live error
+  paths: inactive action → 400, unknown action → 404, manually held lock
+  → 409, no auth → 401.
+- Frontend deployed to the dev-host vite root
+  (`~/ocs-test/vendor/OCSInventory-Server-Frontend-Rework/public/extensions/runschedules/`;
+  the console dev server runs on the dev host and talks to the rig API via
+  `public/config/config.json`). Vite must run with the **default** base
+  (`npm run dev -- --port 5173`): the router prepends `ocsreports` itself
+  via `withBase()` — setting `VITE_BASE_PATH=/ocsreports/` double-prefixes.
+- Playwright (headless chromium) against http://localhost:5173/ocsreports/
+  (admin/adminpass): login OK, "Schedules" menu entry present, Schedules
+  page renders all actions + the "ocs-runschedules — Version & updates"
+  card (backend 1.0.0 / console 1.0.0, GitHub check failing silently
+  pre-publish as designed), full run-now flow from the browser
+  (confirm modal → live status → result panel "done"), history tab lists
+  the run, and the **core Automated actions page shows injected "Run now"
+  buttons in every visible row** (5/page = the core datatable page size).
+  No console errors. Screenshots in /tmp/runschedules-shots/.
+- Bug found and fixed during browser verification: menu icon
+  "player-play" does not exist in the console icon set → changed to
+  "play".
+
+Rig state notes for the owner:
+- The rig DB had been restored (users now `pkgviewer`/`admin`; all API
+  tokens were gone). The core uses **knox** TokenAuthentication, not DRF
+  authtoken. A new knox token for `admin` was created and written to
+  `~/ocs-test/token.txt` (the old file was stale). A useless DRF authtoken
+  created during diagnosis was deleted again.
+- The extension is left installed + enabled on the rig, with its
+  `runschedulesCleanup` scheduler row and a few audit rows from the
+  verification runs (all inside the `runschedules` namespace).

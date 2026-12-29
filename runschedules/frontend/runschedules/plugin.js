@@ -60,7 +60,7 @@
 					headerKey: "runschedules.menu_title",
 					link: "/runschedules",
 					route: "RunschedPage",
-					icon: "player-play",
+					icon: "play",
 				})
 			}
 
