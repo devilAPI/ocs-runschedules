@@ -427,3 +427,16 @@ Verified live on the rig: normal runs still complete; a synthetic dead
 pending run fails on first GET with the log tail included and the lock
 released. 61/61 backend tests pass (11 new). Ships in 1.1.0 (not yet
 tagged at the time of this fix).
+
+## §15 Spawn header for silent workers (2026-12-29)
+
+User's server reported "worker did not start within 60s; no worker log
+output": spawn succeeded (no 500) but the log had zero bytes — the worker
+process produced no output at all (killed by signal, or hung before
+Python started; Python always writes a traceback on error).
+
+Fix: spawn_worker now writes a spawn header into the per-run log
+(pid, interpreter, cwd, time) immediately after Popen, so even a silent
+worker leaves evidence; reap_dead_worker's detail includes that header
+(and distinguishes "log exists but is empty" from "no log file"). Verified
+live on the rig: run 18 done, log header present. 62/62 backend tests.
