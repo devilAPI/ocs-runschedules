@@ -225,3 +225,20 @@ Rig state notes for the owner:
 - The extension is left installed + enabled on the rig, with its
   `runschedulesCleanup` scheduler row and a few audit rows from the
   verification runs (all inside the `runschedules` namespace).
+
+## 9. Publication (2026-12-29)
+
+- Public repo: https://github.com/devilAPI/ocs-runschedules (branch `main`,
+  tag `v1.0.0` on commit d8c4662, GitHub release published with the
+  capability-table notes).
+- Post-publish updater verification (Playwright, fresh profile): the
+  Version & updates card resolves this repo's latest release — automatic
+  check on page load shows "Latest GitHub release: 1.0.0 / Up to date"
+  (allow ~15 s in headless chromium for the sequential
+  login → permissions → settings → GitHub chain; a too-short wait shows
+  the silent "check failed" state), and the manual "Check for updates"
+  button (cache-bypassing) shows the same plus the "View on GitHub" link.
+- Console dev-server note: vite must run with the default base
+  (`npm run dev -- --port 5173` from the vendored frontend); the router
+  prepends `ocsreports` itself. The vite instance used for verification
+  ran as a session background process on the dev host.
