@@ -259,11 +259,13 @@ def spawn_worker(run_id):
     stdout/stderr go to a per-run log file (NOT DEVNULL): when the worker
     dies at boot — wrong interpreter under mod_wsgi, missing environment,
     import error — that log is the only diagnostic, and reap_dead_worker()
-    surfaces its tail in the run detail shown in the console.
+    surfaces its tail in the run detail shown in the console. A spawn
+    header (pid, interpreter, time) is written first so even a worker that
+    produces zero output leaves evidence behind.
     """
     manage_py = Path(settings.BASE_DIR) / "manage.py"
     with open(worker_log_path(run_id), "ab") as log:
-        return subprocess.Popen(
+        proc = subprocess.Popen(
             [
                 worker_python(),
                 str(manage_py),
@@ -277,6 +279,15 @@ def spawn_worker(run_id):
             start_new_session=True,
             close_fds=True,
         )
+        log.write(
+            (
+                f"=== runschedules worker spawn: pid={proc.pid} "
+                f"interpreter={worker_python()} cwd={settings.BASE_DIR} "
+                f"time={timezone.now().isoformat()} ===\n"
+            ).encode("utf-8", errors="replace")
+        )
+        log.flush()
+        return proc
 
 
 def reap_dead_worker(run, now=None):
@@ -315,8 +326,15 @@ def reap_dead_worker(run, now=None):
         reason = f"worker lost (no heartbeat for {timeout}s)"
     if now - reference <= timedelta(seconds=timeout):
         return False
+    log_path = worker_log_path(run.id)
     tail = worker_log_tail(run.id)
-    detail = reason + (f"; log: {tail}" if tail else "; no worker log output")
+    if tail:
+        loginfo = f"log: {tail}"
+    elif log_path.exists():
+        loginfo = f"log {log_path} exists but is empty"
+    else:
+        loginfo = f"no log file at {log_path}"
+    detail = f"{reason}; {loginfo}"
     run.status = "failed"
     run.detail = detail[:255]
     run.finished_at = now

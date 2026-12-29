@@ -123,11 +123,14 @@ def test_worker_log_tail_missing_file_is_empty(db, tmp_path):
 
 
 def test_spawn_worker_writes_to_log_file(db, tmp_path, settings):
-    """spawn_worker must not send worker output to DEVNULL."""
+    """spawn_worker must not send worker output to DEVNULL, and must leave
+    a spawn header (pid, interpreter) even when the worker says nothing."""
     settings.RUNSCHEDULES_WORKER_LOG_DIR = str(tmp_path)
     captured = {}
 
     class FakePopen:
+        pid = 4242
+
         def __init__(self, args, **kwargs):
             captured["args"] = args
             captured["kwargs"] = kwargs
@@ -136,9 +139,29 @@ def test_spawn_worker_writes_to_log_file(db, tmp_path, settings):
         runner.spawn_worker(77)
     assert captured["kwargs"]["stdout"] is not subprocess.DEVNULL
     assert captured["kwargs"]["stderr"] is subprocess.STDOUT
-    # the log file was opened for this run id
-    assert (tmp_path / "runschedules-worker-77.log").exists()
+    # the log file was opened for this run id and carries the spawn header
+    log_file = tmp_path / "runschedules-worker-77.log"
+    assert log_file.exists()
+    header = log_file.read_text()
+    assert "pid=4242" in header
+    assert "interpreter=" in header
     assert captured["args"][-2:] == ["runschedules_worker", "77"]
+
+
+def test_reap_shows_spawn_header_when_worker_said_nothing(db, tmp_path):
+    """A silent worker still leaves pid/interpreter evidence in the detail."""
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    with override_settings(RUNSCHEDULES_WORKER_LOG_DIR=str(log_dir)):
+        run = _make_run(age_seconds=3600)
+        runner.worker_log_path(run.id).write_text(
+            "=== runschedules worker spawn: pid=999 interpreter=/usr/bin/python3 "
+            "cwd=/opt/ocs-backend time=2026-12-29T12:00:00 ===\n"
+        )
+        assert runner.reap_dead_worker(run) is True
+        run.refresh_from_db()
+        assert "pid=999" in run.detail
+        assert "/usr/bin/python3" in run.detail
 
 
 def test_worker_python_setting_override(db, settings):
