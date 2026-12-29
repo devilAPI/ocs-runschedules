@@ -45,6 +45,10 @@ export async function createComponent(api) {
 				confirmInput: "",
 				confirmBusy: false,
 				confirmError: null,
+				// "postpone the next scheduled run" toggle, default OFF:
+				// off means the worker restores core last_execution after
+				// the run so the regular schedule is preserved
+				postponeSchedule: false,
 				// live runs being polled: actionName -> run id
 				activeRuns: {},
 				// result panel state
@@ -137,6 +141,7 @@ export async function createComponent(api) {
 				this.confirmAction = action
 				this.confirmInput = ""
 				this.confirmError = null
+				this.postponeSchedule = false // default off on every open
 				this.showConfirm = true
 			},
 
@@ -157,7 +162,10 @@ export async function createComponent(api) {
 					// NOT retried: a retry could start a second run
 					const res = await api.http.post(
 						`runschedules/run/${encodeURIComponent(action.name)}/`,
-						{ confirm: action.name }
+						{
+							confirm: action.name,
+							postpone: this.postponeSchedule,
+						}
 					)
 					const run = res?.data || null
 					this.showConfirm = false
@@ -349,8 +357,21 @@ export async function createComponent(api) {
 									<ul class="text-warning small">
 										<li>{{ $t('runschedules.confirm_warn_recurrence') }}</li>
 										<li>{{ $t('runschedules.confirm_warn_overlap') }}</li>
-										<li>{{ $t('runschedules.confirm_warn_last_execution') }}</li>
 									</ul>
+									<div class="form-check mb-2">
+										<input
+											id="runschedules-postpone"
+											v-model="postponeSchedule"
+											class="form-check-input"
+											type="checkbox"
+										/>
+										<label class="form-check-label" for="runschedules-postpone">
+											{{ $t('runschedules.confirm_postpone_label') }}
+										</label>
+										<div class="text-muted small">
+											{{ $t('runschedules.confirm_postpone_hint') }}
+										</div>
+									</div>
 									<p v-if="confirmAction && confirmAction.locked" class="text-warning">
 										{{ $t('runschedules.confirm_locked') }}
 									</p>

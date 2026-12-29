@@ -114,8 +114,19 @@ def test_trigger_success(db, action, monkeypatch):
     assert run.status == "pending"
     assert run.requested_by == user
     assert run.lock_token is not None
+    assert run.postpone_schedule is False  # default off: preserve schedule
     assert spawned == [run.id]
     assert RunLock.objects.filter(key="testAction").exists()
+
+
+def test_trigger_with_postpone_opt_in(db, action, monkeypatch):
+    monkeypatch.setattr(
+        "extensions.runschedules.views.spawn_worker", lambda run_id: None
+    )
+    response = _post(_user("add_runrequest"), data={"postpone": True})
+    assert response.status_code == 202
+    run = RunRequest.objects.get()
+    assert run.postpone_schedule is True
 
 
 def test_concurrent_trigger_409(db, action, monkeypatch):

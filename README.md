@@ -119,9 +119,14 @@ audit trail with the captured output.
 - **Inactive actions are refused** (400) instead of accepted-and-ignored,
   mirroring core `--force` semantics.
 - **Confirmation guard**: the modal warns that the run bypasses the
-  recurrence, may overlap the normal cron job, and postpones the next
-  scheduled run (core updates `last_execution`); destructive actions can
-  require typing the action name.
+  recurrence and may overlap the normal cron job; destructive actions can
+  require typing the action name. A **"postpone the next scheduled run"
+  toggle (default off)** controls what happens to the core
+  `last_execution` timestamp: off (default) means the worker restores the
+  previous value after the run so the regular schedule is preserved (the
+  restore is conditional, so a concurrent schedule update is never
+  clobbered, and the audit row notes the restore); on keeps the core
+  behavior and postpones the next scheduled run.
 - **Crash safety**: a crashed worker leaves a lock that goes stale; the
   cleanup command releases it and marks the run failed, so the audit trail
   never shows a forever-running row. A run survives a runserver restart
@@ -193,6 +198,7 @@ schedule the stale-lock cleanup, e.g.:
 | `RUNSCHEDULES_HEARTBEAT_SECONDS` | `15` | Lock heartbeat interval during a run |
 | `RUNSCHEDULES_OUTPUT_TAIL_BYTES` | `65536` | Captured output kept per run (tail) |
 | `RUNSCHEDULES_CONFIRM_ACTIONS` | `[]` | Action names requiring typed confirmation |
+| run POST body `postpone` | `false` | Per-run opt-in to updating core `last_execution` (postponing the next scheduled run); default off preserves the schedule |
 
 ## Usage
 
@@ -249,7 +255,9 @@ and `last_execution` were written, and the audit row reflects the outcome.
 - Forced runs only execute **active** actions (core semantics); inactive
   actions are refused with 400.
 - A successful forced run updates core `last_execution` and therefore
-  **postpones the next scheduled run** — the confirmation modal says so.
+  **postpones the next scheduled run** — unless the operator leaves the
+  modal's postpone toggle **off** (the default), in which case the worker
+  restores the previous `last_execution` and the schedule is preserved.
 - Core itself has **no locking**: without this extension (or external
   fencing), two cron-triggered runs can overlap. The extension lock covers
   runs triggered through it; a cron job firing at the same moment is not

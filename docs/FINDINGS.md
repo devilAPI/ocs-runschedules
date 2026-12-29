@@ -242,3 +242,35 @@ Rig state notes for the owner:
   (`npm run dev -- --port 5173` from the vendored frontend); the router
   prepends `ocsreports` itself. The vite instance used for verification
   ran as a session background process on the dev host.
+
+## 10. Post-release changes (toggle + UI fixes, verified on the rig)
+
+- **Postpone-schedule toggle** (default OFF): the confirmation modal now
+  carries a checkbox — "A successful run updates the core last_execution
+  timestamp and therefore postpones the next scheduled run". Off (default)
+  means the worker restores the previous `Scheduler.last_execution` after
+  the run (conditional update, so a concurrent schedule change is never
+  clobbered; audit detail notes "last_execution restored (schedule
+  preserved)"); on keeps core behavior. New `RunRequest.postpone_schedule`
+  field (migration 0002), POST body `postpone` (default false), exposed in
+  the serializers. Verified live on the rig via Playwright: off →
+  last_execution unchanged (08:31 → 08:31) with the restore noted in the
+  audit detail; on → last_execution advanced (08:31 → 09:01). 44 backend +
+  52 frontend tests pass (dev host and rig).
+- **UI fixes**: Run-now buttons inject into the actions toolbar's inner
+  no-wrap flex container (even placement on 2- and 3-icon rows, verified at
+  80/100/125% zoom and narrow viewport); menu entry renamed "RunSchedules"
+  with icon `clock-rotate-left` (menu icons must be in the core's
+  registered icon set — `play` rendered nothing); "Native page" button in
+  the Schedules card header routes to the core Automated actions page.
+- **Deploy lesson (install.sh fixed)**: replacing an ENABLED extension
+  folder with `rm -rf` deletes the `.installed` marker while the DB row
+  stays enabled — the core URLconf then imports the extension's urls.py
+  while the app is not in INSTALLED_APPS, and every manage.py command
+  (including `extensions install` itself, which loads URLs) dies behind a
+  RuntimeError from the models import. Recovery: recreate the empty
+  `.installed` marker (exactly what `marker.touch()` does), then
+  `manage.py migrate <app>` (argv contains "migrate", so the core skips
+  URL loading), then restart the runserver if its autoreload crashed.
+  install.sh now deletes folder contents except `.installed` instead of
+  `rm -rf`.

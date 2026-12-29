@@ -43,7 +43,8 @@
 		"confirm_body": "Sie sind dabei, \"{name}\" sofort auszuführen, außerhalb des Zeitplans.",
 		"confirm_warn_recurrence": "Dies umgeht die konfigurierte Wiederholung.",
 		"confirm_warn_overlap": "Die Ausführung kann sich mit dem normalen Cron-/systemd-Job überschneiden, wenn dieser gleichzeitig auslöst.",
-		"confirm_warn_last_execution": "Eine erfolgreiche Ausführung aktualisiert den Core-Zeitstempel last_execution und verschiebt damit den nächsten geplanten Lauf.",
+		"confirm_postpone_label": "Ein erfolgreicher Lauf aktualisiert den Core-Zeitstempel last_execution und verschiebt dadurch den nächsten geplanten Lauf",
+		"confirm_postpone_hint": "Standardmäßig aus: Der vorherige last_execution-Wert wird nach dem Lauf wiederhergestellt, der reguläre Zeitplan bleibt also erhalten. Nur aktivieren, wenn der nächste geplante Lauf verschoben werden soll.",
 		"confirm_locked": "Diese Aktion ist derzeit durch einen anderen Lauf gesperrt. Der Server verweigert einen neuen Lauf, solange die Sperre gehalten wird.",
 		"confirm_type_name": "Destruktive Aktion: Geben Sie den Aktionsnamen \"{name}\" zur Bestätigung ein.",
 

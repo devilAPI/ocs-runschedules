@@ -255,6 +255,17 @@ def execute_run(run_id):
         run.save(update_fields=["status", "detail", "finished_at"])
         return
 
+    # Remember the core schedule state before the run: the core command
+    # sets Scheduler.last_execution on success, and unless the operator
+    # opted in to postponing (run.postpone_schedule), we restore the
+    # previous value afterwards so the regular schedule is preserved.
+    from automation.scheduler.models import Scheduler
+
+    scheduler = Scheduler.objects.filter(name=key).first()
+    previous_last_execution = (
+        scheduler.last_execution if scheduler is not None else None
+    )
+
     run.status = "running"
     run.started_at = now
     run.save(update_fields=["status", "started_at"])
@@ -293,6 +304,28 @@ def execute_run(run_id):
         status, detail = _core_result(key, run.started_at)
     if lost.is_set():
         detail = (detail + " | " if detail else "") + "lock lost during run"[:255]
+
+    # Preserve the regular schedule unless the operator opted in to
+    # postponing it. The restore is conditional on the current value still
+    # being the one this run (or a concurrent writer) left, so a schedule
+    # update that happened in between is never clobbered. On a failed run
+    # core never touched last_execution, making this a no-op.
+    restored = False
+    if not run.postpone_schedule and scheduler is not None:
+        current = Scheduler.objects.filter(name=key).values_list(
+            "last_execution", flat=True
+        ).first()
+        if current != previous_last_execution:
+            restored = bool(
+                Scheduler.objects.filter(
+                    name=key, last_execution=current
+                ).update(last_execution=previous_last_execution)
+            )
+    if restored:
+        detail = (
+            (detail + " | " if detail else "")
+            + "last_execution restored (schedule preserved)"
+        )[:255]
 
     run.status = status
     run.exit_code = exit_code

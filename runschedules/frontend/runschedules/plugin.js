@@ -90,9 +90,11 @@
 					confirmFn: (name) =>
 						window.confirm(
 							`Run "${name}" now?\n\n` +
-								"This bypasses the configured recurrence, may overlap " +
-								"the normal cron job, and postpones the next scheduled " +
-								"run (core updates last_execution)."
+								"This bypasses the configured recurrence and may overlap " +
+								"the normal cron job. By default the core last_execution " +
+								"timestamp is restored afterwards, so the next scheduled " +
+								"run is NOT postponed (toggle available on the " +
+								"RunSchedules page)."
 						),
 					onError: (e) => {
 						const status = e?.response?.status
