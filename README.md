@@ -223,6 +223,10 @@ schedule the stale-lock cleanup, e.g.:
 | `RUNSCHEDULES_OUTPUT_TAIL_BYTES` | `65536` | Captured output kept per run (tail) |
 | `RUNSCHEDULES_CONFIRM_ACTIONS` | `[]` | Action names requiring typed confirmation |
 | `RUNSCHEDULES_RUN_THROTTLE` | `10/min` | Per-user rate limit on the run POST (DRF rate format); blocks trigger floods |
+| `RUNSCHEDULES_WORKER_PYTHON` | `sys.executable` | Interpreter for the worker subprocess. **Set this when the web process runs embedded (e.g. mod_wsgi)** where `sys.executable` is not the project's python — a wrong interpreter kills the worker at boot |
+| `RUNSCHEDULES_WORKER_LOG_DIR` | `<BASE_DIR>/logs` (tempdir fallback) | Per-run worker stdout/stderr logs (`runschedules-worker-<id>.log`); the crash tail is shown in the run detail when a worker dies |
+| `RUNSCHEDULES_WORKER_BOOT_TIMEOUT` | `60` | Seconds a pending run waits for the worker's boot handshake before the status endpoint fails it fast ("worker did not start") |
+| `RUNSCHEDULES_WORKER_LOST_SECONDS` | `60` | Missed-heartbeat window after which a running worker counts as dead (live workers heartbeat every 15 s) |
 | run POST body `postpone` | `false` | Per-run opt-in to updating core `last_execution` (postponing the next scheduled run); default off preserves the schedule. Must be a JSON boolean — strings are rejected with 400 |
 
 ## Usage

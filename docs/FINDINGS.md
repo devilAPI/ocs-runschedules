@@ -391,3 +391,39 @@ shared `STYLEGUIDE.md`:
    backend churn.
 7. Version bumped 1.0.2 → 1.1.0 (minor, per unification prompt). Tests:
    68/68 frontend (8 new: tabPermissions + identity suites), 50/50 backend.
+
+## §14 Worker liveness: silent boot failures made visible (2026-12-29)
+
+User report: every manual run on their server ended with "worker lost
+(stale lock cleaned up)". Root cause analysis of the failure class:
+
+- The web process spawned the worker with stdout/stderr → DEVNULL and no
+  liveness check. A worker that dies at boot (wrong interpreter under
+  mod_wsgi, missing environment, import error) left the run pending with
+  NO diagnostic anywhere; only the hourly cleanup command noticed the stale
+  lock (300 s threshold) and marked it failed — up to ~65 minutes later,
+  with a message that explained nothing.
+
+Fixes (runner.py / views.py, tests in tests/test_worker_liveness.py):
+
+1. **Worker log capture**: spawn_worker writes the subprocess stdout/stderr
+   to `logs/runschedules-worker-<id>.log` (RUNSCHEDULES_WORKER_LOG_DIR,
+   default `<BASE_DIR>/logs`, tempdir fallback) instead of DEVNULL.
+2. **Boot handshake**: execute_run refreshes the lock heartbeat immediately
+   at worker start, so a booted worker is distinguishable from one that
+   never started.
+3. **Fail-fast reaping**: `reap_dead_worker()` runs in the run detail and
+   list endpoints (which the console polls every few seconds). A pending
+   run whose heartbeat was never refreshed within
+   RUNSCHEDULES_WORKER_BOOT_TIMEOUT (60 s) fails with "worker did not start
+   within 60s; log: <crash tail>"; a running run with no heartbeat for
+   RUNSCHEDULES_WORKER_LOST_SECONDS (60 s) fails with "worker lost". The
+   lock is released so the action can be retried immediately. The hourly
+   cleanup remains the backstop.
+4. **RUNSCHEDULES_WORKER_PYTHON** setting overrides the worker interpreter
+   for embedded web servers (mod_wsgi) where sys.executable is wrong.
+
+Verified live on the rig: normal runs still complete; a synthetic dead
+pending run fails on first GET with the log tail included and the lock
+released. 61/61 backend tests pass (11 new). Ships in 1.1.0 (not yet
+tagged at the time of this fix).

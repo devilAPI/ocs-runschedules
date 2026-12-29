@@ -28,6 +28,7 @@ from .runner import (
     confirm_required_actions,
     lock_stale_delta,
     max_concurrent,
+    reap_dead_worker,
     release_lock,
     spawn_worker,
     try_acquire_lock,
@@ -278,6 +279,11 @@ class RunsListView(APIView):
 
         total = qs.count()
         rows = list(qs[offset : offset + limit])
+        # Fail fast on dead workers so the audit list never shows a
+        # forever-pending row (bounded to the page being returned).
+        for run in rows:
+            if run.status in ("pending", "running"):
+                reap_dead_worker(run)
         return Response(
             {
                 "count": total,
@@ -299,6 +305,10 @@ class RunDetailView(APIView):
             return Response(
                 {"detail": "not found"}, status=status.HTTP_404_NOT_FOUND
             )
+        # The console polls this endpoint every few seconds: reaping here
+        # surfaces a dead worker within one boot/lost timeout instead of
+        # waiting for the hourly cleanup command.
+        reap_dead_worker(run)
         return Response(RunRequestDetailSerializer(run).data)
 
 
