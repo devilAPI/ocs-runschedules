@@ -10,7 +10,7 @@ captured output, as a native Django + DRF + Vue extension, without core
 modifications.
 
 [![OCS Inventory 3.x](https://img.shields.io/badge/OCS%20Inventory-3.x-blueviolet)](https://github.com/OCSInventory-NG/OCSInventory-Server-Backend-Rework)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](#releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue)](#releases)
 [![License: GPLv2](https://img.shields.io/badge/license-GPLv2-green)](LICENSE)
 [![Backend](https://img.shields.io/badge/backend-Django%20%2B%20DRF-092e20)](https://www.django.com/)
 [![Frontend](https://img.shields.io/badge/frontend-Vue%203-42b883)](https://vuejs.org/)
@@ -160,15 +160,36 @@ audit trail with the captured output.
              --restart-unit ocs-runserver
 ```
 
-The installer copies the backend app into `extensions/runschedules/`, enrolls
-it through the documented lifecycle (`manage.py extensions install` +
-`enable`, which runs the migrations), copies the console module into
-`public/extensions/runschedules/`, optionally restarts an explicit,
-ownership-verified systemd unit, and runs `manage.py check`. `--dry-run`
-shows the plan; re-running is an in-place upgrade. It never touches anything
-outside the `runschedules` namespace. Unlike the ocs-winupdate-v3 installer
-it takes no pre-install snapshot (the schema is additive-only so far) — see
-the header comment in `install.sh`.
+A failsafe installer in the style of the ocs-pkgmgr installer:
+
+- **Discovery preflight** — backend, Python (preferring the interpreter in the
+  running server's command line), `EXTENSIONS_DIR` (from the live Django
+  settings, with a database-reachability hard gate) and the console's
+  `public/extensions` folder are *discovered*, not assumed; ambiguous
+  discovery aborts and demands explicit `--backend`/`--console` instead of
+  silently picking the first match.
+- **Backup + rollback** — any existing installation (backend and frontend,
+  tracked independently) is backed up next to the extensions dir and
+  *preserved* after success; on failure the backups are restored (or the
+  freshly copied files removed plus a best-effort non-erasing unenroll) and
+  the exact state is reported. The database is never rolled back — the
+  enrollment output that ran is printed instead.
+- **Atomic copy** — via a staging dir on the same filesystem, with the
+  runtime `.installed` marker preserved across upgrades.
+- **Documented lifecycle** — `extensions install` (fresh) or
+  `apply-migrations` (upgrade), `enable`, then `runschedules_setup`
+  (idempotent `runschedulesCleanup` scheduler row).
+- **Smoke checks before claiming success** — Django system check, serializer
+  *instantiation* with field construction, and route reversing for every
+  named route.
+- **Uninstall** — `--uninstall` disables the extension-owned
+  `runschedulesCleanup` scheduler row (exact name), unenrolls and removes
+  the folders; data tables are kept unless `--erase-data` is given.
+
+`--dry-run` shows the plan; re-running is an in-place upgrade; restarts only
+ever touch units verifiably belonging to this backend. Exit codes:
+0 ok · 1 preflight/validation failure · 2 install failure (after rollback) ·
+3 cancelled. It never touches anything outside the `runschedules` namespace.
 
 ### Manual installation
 
@@ -266,8 +287,9 @@ and `last_execution` were written, and the audit row reflects the outcome.
   fencing), two cron-triggered runs can overlap. The extension lock covers
   runs triggered through it; a cron job firing at the same moment is not
   fenced out (the modal warns about the overlap).
-- The installer deliberately omits the ocs-winupdate-v3 installer's
-  snapshot/recovery machinery (additive-only schema so far).
+- The installer backs up files and restores them on failure, but never
+  rolls back the database (migrations are additive; the enrollment output
+  that ran is printed for inspection).
 
 ## Releases
 
