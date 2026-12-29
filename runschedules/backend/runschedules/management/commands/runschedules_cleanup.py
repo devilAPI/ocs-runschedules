@@ -8,7 +8,9 @@ Usage:
 A crashed worker leaves its lock behind; the heartbeat goes stale after
 RUNSCHEDULES_LOCK_STALE_SECONDS (default 300). This command releases such
 locks and marks the associated runs failed so the audit trail never shows
-a forever-running row. Schedule it from cron (e.g. */5 * * * *).
+a forever-running row. The same logic is available as the
+runschedulesCleanup automation task (core-scheduled); schedule either from
+cron (e.g. */5 * * * *) or through the core scheduler.
 """
 
 from datetime import timedelta
@@ -16,8 +18,8 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from ...models import RunLock, RunRequest
-from ...runner import lock_stale_delta, release_lock
+from ...models import RunRequest
+from ...runner import cleanup_stale_locks
 
 
 class Command(BaseCommand):
@@ -39,35 +41,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         dry_run = options["dry_run"]
         now = timezone.now()
-        stale_before = now - lock_stale_delta()
 
-        stale_locks = list(
-            RunLock.objects.filter(heartbeat__lt=stale_before).select_related(
-                "run"
-            )
-        )
-        for lock in stale_locks:
-            run = lock.run
+        cleaned = cleanup_stale_locks(now=now, dry_run=dry_run)
+        for entry in cleaned:
             self.stdout.write(
-                f"stale lock: {lock.key} (heartbeat {lock.heartbeat}, "
-                f"run {getattr(run, 'id', None)})"
+                f"stale lock: {entry['key']} (heartbeat {entry['heartbeat']}, "
+                f"run {entry['run_id']})"
             )
-            if dry_run:
-                continue
-            if run is not None and run.status in ("pending", "running"):
-                run.status = "failed"
-                run.detail = "worker lost (stale lock cleaned up)"
-                run.finished_at = now
-                run.lock_token = None
-                run.save(
-                    update_fields=[
-                        "status",
-                        "detail",
-                        "finished_at",
-                        "lock_token",
-                    ]
-                )
-            release_lock(lock.key, lock.owner_token)
 
         prune_days = options["prune_days"]
         if prune_days is not None:
@@ -83,5 +63,5 @@ class Command(BaseCommand):
             if not dry_run and count:
                 qs.delete()
 
-        if not stale_locks and prune_days is None:
+        if not cleaned and prune_days is None:
             self.stdout.write("nothing to clean")
