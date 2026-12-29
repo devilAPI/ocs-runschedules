@@ -1,0 +1,9 @@
+{
+  "name": "ocs-runschedules-frontend",
+  "private": true,
+  "type": "module",
+  "description": "RunSchedules OCS console extension frontend. ES modules loaded by the core extension loader; package.json only marks the module type for Node-based tests.",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}
