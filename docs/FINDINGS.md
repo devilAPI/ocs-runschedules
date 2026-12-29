@@ -357,3 +357,37 @@ are fixed and verified (50 backend + 54 frontend tests, live rig checks):
    with `postpone_schedule=false`, button label → "✓"; held lock → 409, modal
    stays open with the inline error; French locale renders the translated
    modal naming the correct action. No stale locks left behind.
+
+## §13 Suite unification (2026-12-29, STYLEGUIDE.md)
+
+Aligned ocs-runschedules with the three-extension suite conventions
+(ocs-winupdate-v3 / ocs-runschedules / ocs-pkgmgr), recorded in the new
+shared `STYLEGUIDE.md`:
+
+1. **Settings tab added** (suite convention: Dashboard → data → actions →
+   Settings, Settings last). The "ocs-runschedules — Version & updates" card
+   moved from "below all tabs" into the new Settings tab, next to a runner
+   diagnostics card (winupdate-v3 two-card layout). Original handoff had
+   placed the card at the bottom of the Schedules page; the suite
+   unification prompt overrides this — recorded here and in STYLEGUIDE
+   §9.
+2. **Shared modules introduced** (vendored byte-identical across the suite,
+   per-extension values in `lib/identity.js`): `lib/updateCheck.js`
+   (logic unchanged, constants now from identity.js), new
+   `lib/tabPermissions.js` (winupdate-v3 pattern, parameterized), new
+   `components/VersionCard.js` (replaces RunschedVersionCard.js; same
+   updater logic, i18n keys via the identity prefix). `lib/request.js` was
+   already the winupdate-ported shared module.
+3. **Tab permissions** now use the shared filterAuthorizedTabs /
+   chooseActiveTab helpers; `?tab=` honored when authorized; all tabs
+   require `runschedules_view_runrequest` (page gate unchanged).
+4. **i18n**: `tab_settings` added en/fr/de with wording identical to
+   winupdate/pkgmgr (Settings / Paramètres / Einstellungen).
+5. **README**: added the "Extension suite" section cross-linking the other
+   two repositories; card-location wording updated to the Settings tab.
+6. Backend conventions verified already conformant (settings contract,
+   permission classes, owner-token locks, throttle, bounded capture); the
+   plain-paths URL table is an accepted variant per STYLEGUIDE §9 — no
+   backend churn.
+7. Version bumped 1.0.2 → 1.1.0 (minor, per unification prompt). Tests:
+   68/68 frontend (8 new: tabPermissions + identity suites), 50/50 backend.

@@ -10,7 +10,7 @@ captured output, as a native Django + DRF + Vue extension, without core
 modifications.
 
 [![OCS Inventory 3.x](https://img.shields.io/badge/OCS%20Inventory-3.x-blueviolet)](https://github.com/OCSInventory-NG/OCSInventory-Server-Backend-Rework)
-[![Version](https://img.shields.io/badge/version-1.0.2-blue)](#releases)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](#releases)
 [![License: GPLv2](https://img.shields.io/badge/license-GPLv2-green)](LICENSE)
 [![Backend](https://img.shields.io/badge/backend-Django%20%2B%20DRF-092e20)](https://www.django.com/)
 [![Frontend](https://img.shields.io/badge/frontend-Vue%203-42b883)](https://vuejs.org/)
@@ -47,7 +47,7 @@ audit trail with the captured output.
 | Audit trail | Every run records who, when, which action, duration, exit code, result and output tail — including runs triggered via API tokens |
 | Concurrency safety | One concurrent run per action (owner-token + heartbeat lock, never core `Scheduler.last_execution` as a mutex), a configurable global concurrency cap, stale-lock cleanup command |
 | Destructive-action guard | Optional type-the-action-name confirmation per action (`RUNSCHEDULES_CONFIRM_ACTIONS`) |
-| Version & updates card | "ocs-runschedules — Version & updates" at the bottom of the Schedules page: backend version actually loaded, console bundle version, latest GitHub release (1 h cache, silent offline), Check-for-updates button, failure-mode hints; plus a dismissible update notice |
+| Version & updates card | "ocs-runschedules — Version & updates" in the **Settings tab** (suite convention): backend version actually loaded, console bundle version, latest GitHub release (1 h cache, silent offline), Check-for-updates button, failure-mode hints; plus a dismissible update notice |
 | Localization | English, French and German |
 
 ## Architecture
@@ -64,7 +64,7 @@ audit trail with the captured output.
 ├─────────────────────────────────────────────────────────────────────────────────┤
 │ frontend/ (Vue module)                                                          │
 │  ├─ Schedules page: all actions, Run now + confirmation, live status,          │
-│  │  history drawer, "ocs-runschedules — Version & updates" card at the bottom  │
+│  │  history drawer, Settings tab with the Version & updates card               │
 │  ├─ Runtime DOM mount of Run now buttons on the CORE Automated actions page    │
 │  └─ Dismissible update notice                                                   │
 └─────────────────────────────────────────────────────────────────────────────────┘
@@ -138,7 +138,7 @@ audit trail with the captured output.
   recheck on cache miss, request abort/generation handling, locale loading
   with one bounded retry, and a core-page button injection that injects
   nothing when the expected DOM is absent.
-- **Version & updates card** (bottom of the Schedules page, titled
+- **Version & updates card** (Settings tab, titled
   "ocs-runschedules — Version & updates"): backend version actually loaded
   (core extension registry), console bundle version (`lib/version.js`, kept
   in step with `extension.json` by a test), latest GitHub release cached one
@@ -295,6 +295,18 @@ and `last_execution` were written, and the audit row reflects the outcome.
 - The installer backs up files and restores them on failure, but never
   rolls back the database (migrations are additive; the enrollment output
   that ran is printed for inspection).
+
+## Extension suite
+
+ocs-runschedules is part of a suite of three native OCS Inventory v3
+extensions that share one design system, one Settings/Version & updates
+experience and one backend convention set (see [STYLEGUIDE.md](STYLEGUIDE.md)):
+
+- [ocs-winupdate-v3](https://github.com/devilAPI/ocs-winupdate-v3) — Windows
+  Update inventory + on-demand actions (the reference extension)
+- [ocs-pkgmgr](https://github.com/devilAPI/ocs-pkgmgr) — package manager
+  inventory, deployment and update management (design baseline)
+- **ocs-runschedules** (this repository) — manual run of automated actions
 
 ## Releases
 
