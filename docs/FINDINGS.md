@@ -1,0 +1,152 @@
+# FINDINGS — Phase 0 recon (ocs-runschedules)
+
+Verified against the vendored OCS v3 sources on the dev host
+(`~/ocs-test/build/OCSInventory-Server-Backend-Rework`,
+`~/ocs-test/vendor/OCSInventory-Server-Frontend-Rework`) and the reference
+extension `ocs-winupdate-v3` / `ocs-winget-v3` (pkgmgr). Where this file and
+the handoff prompt disagree, this file wins.
+
+## 1. Core automation semantics (backend)
+
+- Scheduler model: `automation/scheduler/models.py` — `Scheduler(name,
+  description, active, recurrence[hourly|daily|weekly|monthly], last_execution,
+  hour, day_of_week, day_of_month, is_protected)`.
+- Execution: `mgmt/management/commands/automation.py`.
+  - `--force <name>` takes a **comma-separated** list, filters
+    `Scheduler.objects.filter(name__in=force_tasks, active=True)` — **only
+    ACTIVE tasks run when forced**. An inactive action silently does not run
+    (a warning is logged). The extension mirrors this: the run endpoint
+    rejects inactive actions with 400 instead of pretending to run them.
+  - Task class is imported from `automation.tasks.<name>` via
+    `module_loading.import_string`; the task instance's `execute()` runs
+    in-process. Extension-provided tasks register themselves in that
+    namespace at runtime (see winupdate `worker.py::register_task`).
+  - Core writes `automation/history/History(scheduler, date, status, comment)`
+    rows: status 0 = start, 1 = success, 2 = failure. `comment` is
+    `CharField(max_length=255)` — truncated by the command.
+  - On success core sets `Scheduler.last_execution = now` (rounded to the
+    minute) and saves. **A forced run therefore postpones the next
+    scheduled run** (interval check) — operators must be warned in the
+    confirmation modal.
+  - **Core has no locking / mutual exclusion.** Two concurrent
+    `automation` processes can run the same task simultaneously. The
+    extension-owned lock is therefore mandatory, not optional.
+- Open API: `automation/scheduler` and `automation/history` are plain
+  CRUD `OCSViewSet`s (`DefaultModelPermissions`). **There is no run/trigger
+  action** — the extension must provide its own endpoint. Confirmed.
+
+## 2. Extension system (backend)
+
+- Extensions live in `extensions/<folder>/` with `extension.json`
+  (`name`, `version`, `author`, `description`, `django_app`). The folder
+  name is the Django app identity; `manage.py extensions install <folder>`
+  writes an `.installed` marker, runs migrations, and registers the DB row;
+  `enable` sets `enabled=True`.
+- URL mounting (`ocsinventory_backend/urls.py`): for every **enabled**
+  extension, `path("<django_app>/", include("extensions.<django_app>.urls"))`
+  is appended. So endpoints are served at `/<django_app>/...` (e.g.
+  `/runschedules/actions/`), **not** under `/api/`. URL-table changes
+  require a runserver restart (two separate ssh calls on the rig).
+- Custom paths must be registered **before** `path("", include(router.urls))`
+  or the router detail route swallows them (pkgmgr/winupdate convention).
+- Permissions: core uses `DefaultModelPermissions` (DjangoModelPermissions)
+  with codenames `<app_label>.<view|add|change|delete>_<model>`. The console
+  checks the same codenames via `hasPermission()` against the `myaccount`
+  endpoint. Menu entries are permission-gated on these codenames; they must
+  be granted to the role (rig: admin role) before the menu appears.
+
+## 3. Frontend extension system (console)
+
+- Loader: `src/extensions/loader.js` fetches
+  `public/extensions/<ext>/plugin.js` with a classic `<script>` tag and calls
+  `window.OCS_EXTENSIONS["<ext>"].register(api)`.
+- Plugin API (`src/extensions/pluginApi.js`) exposes exactly:
+  `addRoute`, `addMenuItem`, `addMenuChildItem`, `registerSlot`,
+  `mergeI18n`, `hasPermissions`, `http`, `getComponent` (fixed map:
+  Datatable, AppLayout, PageHeader, Alert, Loader), `importModule`,
+  `withBase`. **No component-override, no route-replace, no router access.**
+- Slots (`src/extensions/slotRegistry.js`) are only rendered by
+  `src/pages/Detail/Detail.vue` and `src/pages/Inventory/Asset/Asset.vue`
+  (asset detail page). **There is no slot on the core Automated actions
+  page.**
+
+## 4. Core-page "Run now" button — decision (handoff §4.2)
+
+Core page: route `/configurations/automations` (name `Automation`),
+`src/pages/Configuration/Automation/Automation.vue`, renders core
+`Datatable` with `id="scheduler-datatable"`, data from
+`GET automation/scheduler/`, per-row actions cell (`#cell(actions)`
+template inside Datatable.vue) with history/edit/delete buttons.
+
+- No supported slot/override mechanism exists on this page (see §3).
+- `api.addRoute` cannot replace the core route: the plugin API does not
+  expose the router, and Vue Router matches the first-registered route on
+  equal score, so an "overlay at the same path" is unreliable and was
+  rejected.
+- **Decision: DOM mount (runtime injection), the documented fallback.**
+  The extension's own `plugin.js` installs a `MutationObserver` that, only
+  while the console route is `/configurations/automations`, injects a
+  "Run now" button into each row's action toolbar of
+  `#scheduler-datatable`. Rows are matched to scheduler names by fetching
+  `automation/scheduler/` (same endpoint the core page uses) and reading
+  the row's name cell. The button calls the same extension POST endpoint
+  and shows the same live status chip. **No core file is modified** — the
+  injection happens entirely from extension-owned JS at runtime.
+- Limits (documented in README): the injection depends on core DOM
+  structure (`#scheduler-datatable`, row/cell markup). A core update that
+  changes the markup can break the button silently; the extension's own
+  Schedules page is always available as the stable path. The observer
+  fails closed: if the table or rows are not found, nothing is injected
+  and nothing breaks.
+
+## 5. Reference conventions reused (ocs-winupdate-v3 / pkgmgr)
+
+- Repo layout: `<repo>/<ext>/backend/<ext>/` (Django app) and
+  `<repo>/<ext>/frontend/<ext>/` (console module: `plugin.js`,
+  `components/*.js`, `lib/*.js`, `locales/{en,fr,de}.json`, `tests/`).
+- Owner-token + heartbeat claim for mutual exclusion (winupdate
+  `worker.py`): create row with unique key → `IntegrityError` means
+  contention; stale takeover via conditional update on `heartbeat <
+  now - STALE`; owner-conditional release (never delete a stolen claim).
+  `Scheduler.last_execution` is never used as a mutex.
+- Version & updates card: backend settings view reports the version
+  actually loaded by the server; console `lib/version.js` kept in step
+  with `extension.json` by a test; `lib/updateCheck.js` checks the latest
+  GitHub release, cached 1 h in localStorage, fails silently offline,
+  manual "Check for updates" bypasses the cache; two failure-mode hints
+  (backend reports nothing / console and backend differ); dismissible
+  dashboard update notice.
+- Frontend tests run with `node --test tests/` (no build step; ES modules
+  loaded directly by the core loader).
+- License: GPLv2 (copied from ocs-winupdate-v3).
+- Migrations are generated **on the rig** (dev host has no DB env), then
+  committed back into the repo.
+
+## 6. Execution-path decision (handoff §3)
+
+The extension does **not** call `call_command('automation')` inside the
+web process. Instead:
+
+1. `POST /runschedules/run/<action>/` validates the action (exists, active),
+   enforces the global concurrency cap, acquires the extension lock
+   (owner token) synchronously — a second simultaneous request gets 409 —
+   and creates a `RunRequest` (status `pending`).
+2. It spawns a **detached subprocess**:
+   `<same python> manage.py runschedules_worker <run_id>`
+   (`start_new_session=True`), so a run survives a runserver autoreload and
+   does not hold a web worker thread.
+3. The worker command re-validates the lock ownership, marks the run
+   `running`, heartbeats the lock from a thread, and executes
+   `call_command("automation", force=<action>, stdout=buf, stderr=buf)`
+   with output captured to a bounded buffer; on completion it records
+   status `done`/`failed`, exit code, duration and the output tail
+   (last 64 KiB) on the `RunRequest`, then releases the lock
+   owner-conditionally. Core still writes its own History rows and
+   `last_execution` — core semantics stay authoritative.
+4. `manage.py runschedules_cleanup` releases stale locks (heartbeat older
+   than the threshold), marks their runs `failed` ("worker lost"), and
+   optionally prunes old `RunRequest` rows past a retention age.
+
+Rig note: at recon time the shared rig (192.168.122.50) was **down**
+(`No route to host`); all findings above are from the vendored sources,
+not from the live server. Rig verification is pending a host-side start.
