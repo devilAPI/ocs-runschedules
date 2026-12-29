@@ -150,3 +150,30 @@ web process. Instead:
 Rig note: at recon time the shared rig (192.168.122.50) was **down**
 (`No route to host`); all findings above are from the vendored sources,
 not from the live server. Rig verification is pending a host-side start.
+
+## 7. Verification evidence (offline, dev host)
+
+Phase 1–2 were verified against the vendored core checkout
+(`~/ocs-test/build/OCSInventory-Server-Backend-Rework`) with the extension
+copied into `extensions/runschedules/` (+ `.installed` marker) and
+`settings_test` (in-memory sqlite), Django 6.1.4 in a scratch venv:
+
+- `pytest extensions/runschedules -q` → **38 passed**, including
+  `test_integration.py` which drives the **real** core
+  `call_command("automation", force=...)` end to end (runtime-registered
+  task, core History rows, `last_execution` update, audit row, lock
+  release) and the failure-derivation path (task raises → core History
+  status 2 → run marked failed).
+- `manage.py makemigrations runschedules --check --dry-run` →
+  "No changes detected" (the hand-written `0001_initial.py` matches the
+  models exactly; still re-verify on the rig per convention).
+- Frontend: `node --test tests/` → **50 passed** (version/manifest parity,
+  locale parity en/fr/de, updater cache/force/offline, retry/gate
+  semantics, run-status helpers, core-page DOM injection with a fake DOM,
+  component-level run-now flow, page permission gate + update notice).
+- `install.sh --dry-run` verified against a fake backend/console tree.
+
+Not yet verified (requires the rig): extension enroll/enable on a live
+server, migrations against PostgreSQL, the mounted URL table, pytest on
+the rig DB, the console pages in a browser, and the core-page button
+against the real core DOM.
