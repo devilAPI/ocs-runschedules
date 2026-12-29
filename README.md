@@ -14,7 +14,7 @@ modifications.
 [![License: GPLv2](https://img.shields.io/badge/license-GPLv2-green)](LICENSE)
 [![Backend](https://img.shields.io/badge/backend-Django%20%2B%20DRF-092e20)](https://www.django.com/)
 [![Frontend](https://img.shields.io/badge/frontend-Vue%203-42b883)](https://vuejs.org/)
-[![Tests](https://img.shields.io/badge/tests-38%20backend%20%2B%2050%20frontend-brightgreen)](#testing)
+[![Tests](https://img.shields.io/badge/tests-42%20backend%20%2B%2050%20frontend-brightgreen)](#testing)
 
 *Django + DRF backend · Vue 3 console module · zero core modifications*
 
@@ -220,7 +220,7 @@ node --test tests/        # 50 tests
 
 # backend (against an OCS v3 backend checkout with the extension copied into
 # extensions/runschedules/ and marked .installed; settings_test uses sqlite)
-SECRET_KEY=test python -m pytest extensions/runschedules -q   # 38 tests
+SECRET_KEY=test python -m pytest extensions/runschedules -q   # 42 tests
 ```
 
 The backend suite includes an end-to-end test that registers a runtime
