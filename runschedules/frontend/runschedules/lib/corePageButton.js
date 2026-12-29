@@ -237,6 +237,11 @@ export function installCorePageButton(ctx) {
 			})
 		}
 		windowRef.addEventListener?.("popstate", rescan)
+		// Review finding: the returned stop() was never called by the
+		// plugin, leaving the observer alive for the whole session.
+		// Disconnect on page hide (navigation away / tab close / logout
+		// redirect) so no observer or poller outlives the page.
+		windowRef.addEventListener?.("pagehide", stop)
 	}
 
 	start()

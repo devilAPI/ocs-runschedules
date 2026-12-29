@@ -15,10 +15,12 @@ the console only hides what the backend would refuse anyway.
 import logging
 
 from automation.scheduler.models import Scheduler
+from django.conf import settings
+from django.db.models import Max
 from django.utils import timezone
 from rest_framework import permissions, status
-from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
 
 from .models import RunLock, RunRequest
@@ -94,9 +96,20 @@ class ActionsView(APIView):
 
     def get(self, request):
         locks = {lock.key: lock for lock in RunLock.objects.all()}
-        latest_runs = {}
-        for run in RunRequest.objects.order_by("-created_at")[:500]:
-            latest_runs.setdefault(run.action_name, run)
+        # Latest run per action via a grouped query: no row cap (a fixed
+        # slice would hide older actions' last runs) and no output_tail
+        # load (defer keeps the per-request memory bounded).
+        latest_ids = list(
+            RunRequest.objects.values("action_name")
+            .annotate(latest_id=Max("id"))
+            .values_list("latest_id", flat=True)
+        )
+        latest_runs = {
+            run.action_name: run
+            for run in RunRequest.objects.filter(id__in=latest_ids).defer(
+                "output_tail"
+            )
+        }
 
         actions = []
         for scheduler in Scheduler.objects.all().order_by("name"):
@@ -124,12 +137,43 @@ class ActionsView(APIView):
         return Response({"results": actions})
 
 
+class RunRateThrottle(UserRateThrottle):
+    """Bounds how often one user may trigger runs (audit/worker-queue flood).
+
+    Rate is overridable with the RUNSCHEDULES_RUN_THROTTLE setting
+    (DRF rate format, e.g. "10/min"); the default still allows ordinary
+    operator use while blocking tight loops.
+    """
+
+    def __init__(self):
+        self.rate = getattr(settings, "RUNSCHEDULES_RUN_THROTTLE", "10/min")
+        super().__init__()
+
+
 class RunActionView(APIView):
     """Trigger an immediate one-time execution of one automated action."""
 
     permission_classes = [RunActionPermission]
+    throttle_classes = [RunRateThrottle]
 
     def post(self, request, action_name):
+        # Strict body shape: a non-object JSON body (e.g. an array) must be
+        # a 400, not an AttributeError/500, and "postpone" must be a real
+        # boolean — bool("false") is True and would silently invert the
+        # schedule-preservation toggle for API clients.
+        data = request.data if isinstance(request.data, dict) else None
+        if data is None:
+            return Response(
+                {"detail": "expected a JSON object body"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        postpone = data.get("postpone", False)
+        if not isinstance(postpone, bool):
+            return Response(
+                {"detail": "postpone must be a boolean"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         scheduler = Scheduler.objects.filter(name=action_name).first()
         if scheduler is None:
             return Response(
@@ -144,7 +188,7 @@ class RunActionView(APIView):
             )
 
         if action_name in confirm_required_actions():
-            confirm = (request.data or {}).get("confirm")
+            confirm = data.get("confirm")
             if confirm != action_name:
                 return Response(
                     {
@@ -154,6 +198,9 @@ class RunActionView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        # Best-effort cap: this check-then-act can be exceeded by one when
+        # two requests for DIFFERENT actions race; the per-action lock is
+        # the hard guarantee, the cap is a flood guard.
         active_runs = RunRequest.objects.filter(
             status__in=("pending", "running")
         ).count()
@@ -177,7 +224,7 @@ class RunActionView(APIView):
             lock_token=token,
             # default off: the worker restores last_execution afterwards so
             # the regular schedule is preserved unless the operator opted in
-            postpone_schedule=bool((request.data or {}).get("postpone", False)),
+            postpone_schedule=postpone,
         )
         RunLock.objects.filter(key=action_name, owner_token=token).update(run=run)
 

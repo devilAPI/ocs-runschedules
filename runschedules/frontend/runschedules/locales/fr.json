@@ -51,6 +51,8 @@
 		"error_already_running": "Cette action est déjà en cours d'exécution (verrou tenu).",
 		"error_concurrency_cap": "Le plafond global de concurrence est atteint ; attendez la fin d'une action en cours.",
 		"error_forbidden": "Vous n'êtes pas autorisé à déclencher des exécutions.",
+		"error_start_failed": "Échec du démarrage de l'exécution : {detail}",
+		"core_page_confirm": "Exécuter « {name} » maintenant ?\n\nCette exécution ignore la récurrence configurée et peut chevaucher la tâche cron normale. Par défaut, l'horodatage core last_execution est restauré ensuite : la prochaine exécution planifiée n'est PAS retardée (option disponible sur la page RunSchedules).",
 
 		"result_title": "Résultat de la dernière exécution",
 		"result_duration": "Durée",

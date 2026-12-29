@@ -14,7 +14,7 @@ modifications.
 [![License: GPLv2](https://img.shields.io/badge/license-GPLv2-green)](LICENSE)
 [![Backend](https://img.shields.io/badge/backend-Django%20%2B%20DRF-092e20)](https://www.django.com/)
 [![Frontend](https://img.shields.io/badge/frontend-Vue%203-42b883)](https://vuejs.org/)
-[![Tests](https://img.shields.io/badge/tests-42%20backend%20%2B%2050%20frontend-brightgreen)](#testing)
+[![Tests](https://img.shields.io/badge/tests-50%20backend%20%2B%2054%20frontend-brightgreen)](#testing)
 
 *Django + DRF backend · Vue 3 console module · zero core modifications*
 
@@ -107,9 +107,12 @@ audit trail with the captured output.
   could start a second run); the lock is acquired synchronously in the web
   process, so two simultaneous requests serialize as 202 + 409.
 - **Bounded everything**: global concurrency cap (default 3, settings
-  overridable), bounded pagination on history (max 200/page, offset cap),
-  output tail capped at 64 KiB, polling bounded to ~1 h per run in the
-  console, bounded retries on idempotent GETs only.
+  overridable; best-effort under races — the per-action lock is the hard
+  guarantee), bounded pagination on history (max 200/page, offset cap),
+  output capture bounded in memory *and* storage (tail-keeping buffer,
+  default 64 KiB), polling bounded to ~1 h per run in the console, bounded
+  retries on idempotent GETs only, and a per-user rate limit on the run
+  POST (default 10/min).
 - **Permissions server-side**: reading requires
   `runschedules.view_runrequest`, triggering requires
   `runschedules.add_runrequest` (core `DefaultModelPermissions` codenames);
@@ -198,7 +201,8 @@ schedule the stale-lock cleanup, e.g.:
 | `RUNSCHEDULES_HEARTBEAT_SECONDS` | `15` | Lock heartbeat interval during a run |
 | `RUNSCHEDULES_OUTPUT_TAIL_BYTES` | `65536` | Captured output kept per run (tail) |
 | `RUNSCHEDULES_CONFIRM_ACTIONS` | `[]` | Action names requiring typed confirmation |
-| run POST body `postpone` | `false` | Per-run opt-in to updating core `last_execution` (postponing the next scheduled run); default off preserves the schedule |
+| `RUNSCHEDULES_RUN_THROTTLE` | `10/min` | Per-user rate limit on the run POST (DRF rate format); blocks trigger floods |
+| run POST body `postpone` | `false` | Per-run opt-in to updating core `last_execution` (postponing the next scheduled run); default off preserves the schedule. Must be a JSON boolean — strings are rejected with 400 |
 
 ## Usage
 
@@ -223,11 +227,11 @@ schedule the stale-lock cleanup, e.g.:
 
 ```bash
 # frontend (no build step, from runschedules/frontend/runschedules)
-node --test tests/        # 50 tests
+node --test tests/        # 54 tests
 
 # backend (against an OCS v3 backend checkout with the extension copied into
 # extensions/runschedules/ and marked .installed; settings_test uses sqlite)
-SECRET_KEY=test python -m pytest extensions/runschedules -q   # 42 tests
+SECRET_KEY=test python -m pytest extensions/runschedules -q   # 50 tests
 ```
 
 The backend suite includes an end-to-end test that registers a runtime

@@ -6,7 +6,7 @@
 // serializer never includes the output tail — it is fetched only for the
 // opened run.
 import { LatestRequestGate, requestWithRetry } from "../lib/request.js"
-import { formatDuration, statusChipClass } from "../lib/runStatus.js"
+import { formatDate, formatDuration, statusChipClass } from "../lib/runStatus.js"
 
 const PAGE_SIZE = 50
 
@@ -63,6 +63,9 @@ export async function createComponent(api) {
 		methods: {
 			formatDuration,
 			statusChipClass,
+			formatDate(value) {
+				return formatDate(value, this.$i18n?.locale)
+			},
 
 			async loadActions() {
 				try {
@@ -190,7 +193,7 @@ export async function createComponent(api) {
 							</thead>
 							<tbody>
 								<tr v-for="run in runs" :key="run.id">
-									<td>{{ run.created_at }}</td>
+									<td>{{ formatDate(run.created_at) }}</td>
 									<td class="fw-bold">{{ run.action_name }}</td>
 									<td>{{ run.requested_by_name || $t('runschedules.unknown_user') }}</td>
 									<td :class="statusChipClass(run.status)">{{ $t('runschedules.state_' + run.status) }}</td>
@@ -250,7 +253,7 @@ export async function createComponent(api) {
 								<dt class="col-sm-3">{{ $t('runschedules.col_user') }}</dt>
 								<dd class="col-sm-9">{{ detailRun.requested_by_name || $t('runschedules.unknown_user') }}</dd>
 								<dt class="col-sm-3">{{ $t('runschedules.col_when') }}</dt>
-								<dd class="col-sm-9">{{ detailRun.created_at }}</dd>
+								<dd class="col-sm-9">{{ formatDate(detailRun.created_at) }}</dd>
 								<dt class="col-sm-3">{{ $t('runschedules.col_status') }}</dt>
 								<dd class="col-sm-9" :class="statusChipClass(detailRun.status)">
 									{{ $t('runschedules.state_' + detailRun.status) }}

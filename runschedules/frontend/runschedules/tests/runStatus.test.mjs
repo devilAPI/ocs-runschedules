@@ -4,6 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 
 import {
+	formatDate,
 	formatDuration,
 	isActiveRun,
 	isFinalRun,
@@ -63,4 +64,18 @@ test("rowRunState falls back to lock then last run then idle", () => {
 	)
 	assert.equal(rowRunState({ locked: false, last_run: null }, null), "idle")
 	assert.equal(rowRunState(null, null), "idle")
+})
+
+test("formatDate renders locale dates and degrades safely", () => {
+	assert.equal(formatDate(null), "")
+	assert.equal(formatDate(""), "")
+	// unparseable input passes through raw
+	assert.equal(formatDate("not-a-date"), "not-a-date")
+	// valid ISO renders as a localized string, not the raw ISO
+	const out = formatDate("2026-12-29T08:29:46Z", "en")
+	assert.ok(out.length > 0)
+	assert.ok(!out.includes("T08:29:46Z"))
+	// an explicit locale is honored without throwing
+	assert.ok(formatDate("2026-12-29T08:29:46Z", "fr").length > 0)
+	assert.ok(formatDate("2026-12-29T08:29:46Z", "de").length > 0)
 })

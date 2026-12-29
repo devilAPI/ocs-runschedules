@@ -311,9 +311,16 @@ test("pollRunUntilFinal stops when asked", async () => {
 // ---------------------------------------------------------------------------
 
 function fakeWindow(pathname) {
+	const listeners = {}
 	return {
 		location: { pathname },
-		addEventListener: () => {},
+		listeners,
+		addEventListener: (type, fn) => {
+			;(listeners[type] ||= []).push(fn)
+		},
+		dispatch: (type) => {
+			for (const fn of listeners[type] || []) fn()
+		},
 	}
 }
 
@@ -448,5 +455,38 @@ test("installCorePageButton: POST failure resets the button and reports", async 
 	assert.equal(errors.length, 1)
 	assert.equal(button.textContent, "Run now")
 	assert.equal(button.disabled, false)
+	stop()
+})
+
+test("installCorePageButton: pagehide stops the machinery (no more posts)", async () => {
+	const { doc } = makeCorePage(["purgeAgentLog"])
+	let posts = 0
+	const http = {
+		get: async (url) =>
+			url === "runschedules/actions/"
+				? { data: { results: [{ name: "purgeAgentLog" }] } }
+				: { data: { id: 1, status: "done" } },
+		post: async () => {
+			posts += 1
+			return { data: { id: 1 } }
+		},
+	}
+	const win = fakeWindow("/configurations/automations")
+	const stop = installCorePageButton({
+		window: win,
+		document: doc,
+		http,
+		labels: LABELS,
+		confirmFn: async () => true,
+		sleepFn: async () => {},
+	})
+	await flush()
+	// the lib wires pagehide to its internal stop (review finding: the
+	// returned stop() was never called by the plugin)
+	assert.ok((win.listeners.pagehide || []).length > 0, "pagehide wired")
+	win.dispatch("pagehide")
+	doc.querySelector("[data-runschedules-injected]").click()
+	await flush()
+	assert.equal(posts, 0)
 	stop()
 })

@@ -12,6 +12,7 @@
 // runschedules.add_runrequest; the backend enforces it server-side anyway.
 import { LatestRequestGate, requestWithRetry } from "../lib/request.js"
 import {
+	formatDate,
 	formatDuration,
 	isActiveRun,
 	POLL_INTERVAL_MS,
@@ -95,6 +96,9 @@ export async function createComponent(api) {
 		methods: {
 			formatDuration,
 			statusChipClass,
+			formatDate(value) {
+				return formatDate(value, this.$i18n?.locale)
+			},
 			rowState(action) {
 				return rowRunState(action, this.activeRuns[action.name])
 			},
@@ -291,7 +295,7 @@ export async function createComponent(api) {
 											</span>
 										</td>
 										<td>{{ $t('runschedules.recurrence_' + action.recurrence) }}</td>
-										<td>{{ action.last_execution || $t('runschedules.never') }}</td>
+										<td>{{ action.last_execution ? formatDate(action.last_execution) : $t('runschedules.never') }}</td>
 										<td>
 											<span :class="statusChipClass(rowState(action))">
 												{{ stateLabel(rowState(action)) }}

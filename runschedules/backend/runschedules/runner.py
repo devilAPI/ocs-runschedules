@@ -16,7 +16,6 @@ Design (see docs/FINDINGS.md §6):
   Release is owner-conditional: a stolen/expired claim is never deleted.
 """
 
-import io
 import logging
 import subprocess
 import sys
@@ -205,17 +204,52 @@ def spawn_worker(run_id):
 # ---------------------------------------------------------------------------
 
 
-def _read_tail(buf, max_bytes):
-    """Last `max_bytes` characters of the captured output."""
-    try:
-        value = buf.getvalue()
-    except Exception:
-        return ""
-    return value[-max_bytes:] if max_bytes > 0 else ""
+class TailBuffer:
+    """Writable text buffer that keeps only the last `max_chars` characters.
+
+    Drop-in for the stdout/stderr streams Django's OutputWrapper and
+    logging.StreamHandler expect (write/flush). Unlike io.StringIO the
+    memory stays bounded no matter how chatty the automated task is; the
+    stored audit tail was always bounded, the capture buffer must be too.
+    """
+
+    def __init__(self, max_chars):
+        self.max_chars = max(0, int(max_chars))
+        self._parts = []
+        self._size = 0
+
+    def write(self, s):
+        s = str(s)
+        if not s:
+            return
+        self._parts.append(s)
+        self._size += len(s)
+        # Trim from the front until within budget (amortized O(1) per write).
+        while self._size > self.max_chars and self._parts:
+            excess = self._size - self.max_chars
+            first = self._parts[0]
+            if len(first) <= excess:
+                self._parts.pop(0)
+                self._size -= len(first)
+            else:
+                self._parts[0] = first[excess:]
+                self._size -= excess
+
+    def flush(self):
+        pass
+
+    def getvalue(self):
+        return "".join(self._parts)
 
 
-def _core_result(action_name, started_at):
-    """Derive done/failed from the core History rows written since start.
+def _core_result(action_name, history_mark):
+    """Derive done/failed from the core History rows written during the run.
+
+    `history_mark` is the max History id captured before the run; only rows
+    with a higher id are considered, which narrows the attribution window to
+    this run. Limitation (documented): a CONCURRENT core cron run of the same
+    action inside that window still writes rows here and can flip the
+    derived result — perfect attribution needs core changes.
 
     Returns (status, detail). The core command exits 0 even when a task
     raises (it records History status 2), so the exit code alone cannot
@@ -224,8 +258,8 @@ def _core_result(action_name, started_at):
     from automation.history.models import History
 
     rows = History.objects.filter(
-        scheduler__name=action_name, date__gte=started_at
-    ).order_by("date")
+        scheduler__name=action_name, id__gt=history_mark
+    ).order_by("id")
     statuses = list(rows.values_list("status", flat=True))
     if 2 in statuses:
         last_fail = rows.filter(status=2).last()
@@ -266,9 +300,25 @@ def execute_run(run_id):
         scheduler.last_execution if scheduler is not None else None
     )
 
+    # History id mark for result attribution (see _core_result).
+    from automation.history.models import History
+    from django.db.models import Max
+
+    history_mark = History.objects.aggregate(m=Max("id"))["m"] or 0
+
+    # Atomic claim: exactly one worker may execute a given run. A second
+    # worker spawned for the same run_id (manual CLI invocation, errant
+    # retry) sees status != pending and exits without running the task.
+    claimed = RunRequest.objects.filter(pk=run_id, status="pending").update(
+        status="running", started_at=now
+    )
+    if not claimed:
+        logger.warning(
+            "runschedules worker: run %s already claimed, not executing", run_id
+        )
+        return
     run.status = "running"
     run.started_at = now
-    run.save(update_fields=["status", "started_at"])
 
     stop = threading.Event()
     lost = threading.Event()
@@ -280,9 +330,9 @@ def execute_run(run_id):
     exit_code = 0
     error = ""
     tail = ""
-    # Text buffer: Django's OutputWrapper writes str, and the core command
-    # mirrors task logs to self.stdout via a logging StreamHandler.
-    buf = io.StringIO()
+    # Bounded text buffer: Django's OutputWrapper writes str, and the core
+    # command mirrors task logs to self.stdout via a logging StreamHandler.
+    buf = TailBuffer(output_tail_bytes())
     try:
         try:
             call_command(
@@ -292,7 +342,7 @@ def execute_run(run_id):
             exit_code = 1
             error = f"{type(e).__name__}: {e}"[:255]
             logger.exception("runschedules worker: run %s crashed", run_id)
-        tail = _read_tail(buf, output_tail_bytes())
+        tail = buf.getvalue()
     finally:
         stop.set()
         hb.join(timeout=5)
@@ -301,7 +351,7 @@ def execute_run(run_id):
     if error:
         status, detail = "failed", error
     else:
-        status, detail = _core_result(key, run.started_at)
+        status, detail = _core_result(key, history_mark)
     if lost.is_set():
         detail = (detail + " | " if detail else "") + "lock lost during run"[:255]
 

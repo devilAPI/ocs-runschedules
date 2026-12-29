@@ -51,6 +51,8 @@
 		"error_already_running": "This action is already running (lock held).",
 		"error_concurrency_cap": "The global concurrency cap is reached; wait for a running action to finish.",
 		"error_forbidden": "You are not allowed to trigger runs.",
+		"error_start_failed": "Run failed to start: {detail}",
+		"core_page_confirm": "Run \"{name}\" now?\n\nThis bypasses the configured recurrence and may overlap the normal cron job. By default the core last_execution timestamp is restored afterwards, so the next scheduled run is NOT postponed (toggle available on the RunSchedules page).",
 
 		"result_title": "Last run result",
 		"result_duration": "Duration",

@@ -59,3 +59,17 @@ export function rowRunState(action, activeRun) {
 	if (last && isFinalRun(last.status)) return last.status
 	return "idle"
 }
+
+// Locale-aware timestamp rendering for ISO values from the API. Falls back
+// to the raw string for unparseable values and to ISO for environments
+// without Intl (review finding: raw ISO strings in the UI).
+export function formatDate(value, locale) {
+	if (value === null || value === undefined || value === "") return ""
+	const date = new Date(value)
+	if (isNaN(date.getTime())) return String(value)
+	try {
+		return date.toLocaleString(locale || undefined)
+	} catch (e) {
+		return date.toISOString()
+	}
+}
