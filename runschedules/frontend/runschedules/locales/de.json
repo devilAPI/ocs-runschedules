@@ -1,6 +1,6 @@
 {
 	"runschedules": {
-		"menu_title": "Zeitpläne",
+		"menu_title": "RunSchedules",
 		"page_title": "RunSchedules — manuelle Ausführung automatisierter Aktionen",
 		"tab_schedules": "Zeitpläne",
 		"tab_history": "Verlauf",
@@ -89,6 +89,8 @@
 		"link_repo": "Repository",
 		"link_releases": "Releases",
 		"update_notice": "Ein neueres ocs-runschedules-Release ist verfügbar: {version}.",
-		"dismiss": "Schließen"
+		"dismiss": "Schließen",
+		"native_page": "Native Seite",
+		"native_page_hint": "Core-Seite der automatisierten Aktionen öffnen (Konfiguration → Allgemein → Automatisierte Aktionen)"
 	}
 }

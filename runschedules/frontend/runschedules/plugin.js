@@ -60,7 +60,9 @@
 					headerKey: "runschedules.menu_title",
 					link: "/runschedules",
 					route: "RunschedPage",
-					icon: "play",
+					// must be part of the core's registered icon set
+					// (src/main.js library.add) or it renders nothing
+					icon: "clock-rotate-left",
 				})
 			}
 

@@ -196,11 +196,12 @@ schedule the stale-lock cleanup, e.g.:
 
 ## Usage
 
-- **Schedules page** (menu entry *Schedules*): all automated actions with
+- **Schedules page** (menu entry *RunSchedules*): all automated actions with
   status, recurrence, last core execution and last manual run. *Run now* opens
   a confirmation modal; on confirm the run starts and the row chip goes live
   (pending → running → done/failed). The result panel shows duration, exit
-  code, detail and the captured output tail.
+  code, detail and the captured output tail. A **Native page** button in the
+  card header jumps to the core Automated actions page.
 - **Core page** (Configuration → General → Automated actions): a *Run now*
   button appears per row (runtime injection, see Limits), with the same
   endpoint and live status in the button label.
@@ -235,11 +236,16 @@ and `last_execution` were written, and the audit row reflects the outcome.
 - **Core-page button**: the v3 console exposes no extension slot on the core
   Automated actions page and the plugin API cannot override routes or
   components (verified in `docs/FINDINGS.md`). The button is therefore
-  injected by a **runtime DOM mount** from extension-owned JS. It depends on
-  core DOM structure (`#scheduler-datatable`, row markup, `.btn-toolbar`); a
-  core update that changes that markup can break the button **silently** —
-  the extension's own Schedules page is the stable path. The injection fails
-  closed: missing table/rows/toolbars inject nothing and break nothing.
+  injected by a **runtime DOM mount** from extension-owned JS, into the
+  actions toolbar's inner no-wrap flex container so it stays inline and
+  evenly placed on every row (any icon count) and at any zoom/scaling. It
+  depends on core DOM structure (`#scheduler-datatable`, row markup,
+  `.btn-toolbar > div.d-flex.flex-nowrap`); a core update that changes that
+  markup can break the button **silently** — the extension's own Schedules
+  page is the stable path. The injection fails closed: missing
+  table/rows/targets inject nothing and break nothing. Menu icons must be
+  part of the core's registered icon set (`src/main.js library.add`) or they
+  render nothing.
 - Forced runs only execute **active** actions (core semantics); inactive
   actions are refused with 400.
 - A successful forced run updates core `last_execution` and therefore

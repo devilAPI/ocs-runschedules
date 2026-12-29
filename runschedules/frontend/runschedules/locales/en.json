@@ -1,6 +1,6 @@
 {
 	"runschedules": {
-		"menu_title": "Schedules",
+		"menu_title": "RunSchedules",
 		"page_title": "RunSchedules — manual run of automated actions",
 		"tab_schedules": "Schedules",
 		"tab_history": "History",
@@ -89,6 +89,8 @@
 		"link_repo": "Repository",
 		"link_releases": "Releases",
 		"update_notice": "A newer ocs-runschedules release is available: {version}.",
-		"dismiss": "Dismiss"
+		"dismiss": "Dismiss",
+		"native_page": "Native page",
+		"native_page_hint": "Open the core Automated actions page (Configuration → General → Automated actions)"
 	}
 }

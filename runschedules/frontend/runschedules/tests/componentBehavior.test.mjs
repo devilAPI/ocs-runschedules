@@ -209,3 +209,11 @@ test("rowState reflects lock, active run and last run", async () => {
 		"failed"
 	)
 })
+
+test("goToNativePage routes to the core Automated actions page", async () => {
+	const { ctx } = await makeCtx(fakeApi())
+	const pushed = []
+	ctx.$router = { push: (path) => pushed.push(path) }
+	ctx.goToNativePage()
+	assert.deepEqual(pushed, ["/configurations/automations"])
+})

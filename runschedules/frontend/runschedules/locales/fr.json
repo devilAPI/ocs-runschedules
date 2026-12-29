@@ -1,6 +1,6 @@
 {
 	"runschedules": {
-		"menu_title": "Planifications",
+		"menu_title": "RunSchedules",
 		"page_title": "RunSchedules — exécution manuelle des actions automatisées",
 		"tab_schedules": "Planifications",
 		"tab_history": "Historique",
@@ -89,6 +89,8 @@
 		"link_repo": "Dépôt",
 		"link_releases": "Releases",
 		"update_notice": "Une nouvelle release d'ocs-runschedules est disponible : {version}.",
-		"dismiss": "Fermer"
+		"dismiss": "Fermer",
+		"native_page": "Page native",
+		"native_page_hint": "Ouvrir la page core des actions automatisées (Configuration → Général → Actions automatisées)"
 	}
 }
