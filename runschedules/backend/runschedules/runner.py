@@ -19,6 +19,7 @@ Design (see docs/FINDINGS.md §6):
 import logging
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 from datetime import timedelta
@@ -37,6 +38,8 @@ DEFAULT_MAX_CONCURRENT = 3
 DEFAULT_LOCK_STALE_SECONDS = 300
 DEFAULT_HEARTBEAT_SECONDS = 15
 DEFAULT_OUTPUT_TAIL_BYTES = 64 * 1024
+DEFAULT_WORKER_BOOT_TIMEOUT = 60
+DEFAULT_WORKER_LOST_SECONDS = 60
 
 
 def max_concurrent():
@@ -80,6 +83,71 @@ def confirm_required_actions():
     return set(
         getattr(settings, "RUNSCHEDULES_CONFIRM_ACTIONS", []) or []
     )
+
+
+def worker_python():
+    """Interpreter for the worker subprocess.
+
+    Defaults to ``sys.executable`` (correct for venv-based servers). Set
+    ``RUNSCHEDULES_WORKER_PYTHON`` when the web process runs embedded (e.g.
+    mod_wsgi) where ``sys.executable`` is not the project's python — a wrong
+    interpreter makes the worker die at boot, which previously failed
+    silently (stdio went to DEVNULL).
+    """
+    return getattr(settings, "RUNSCHEDULES_WORKER_PYTHON", "") or sys.executable
+
+
+def worker_boot_timeout_seconds():
+    """How long a pending run may wait for the worker's boot handshake."""
+    return int(
+        getattr(
+            settings,
+            "RUNSCHEDULES_WORKER_BOOT_TIMEOUT",
+            DEFAULT_WORKER_BOOT_TIMEOUT,
+        )
+    )
+
+
+def worker_lost_seconds():
+    """Missed-heartbeat window after which a running worker counts as dead.
+
+    A live worker heartbeats every ``RUNSCHEDULES_HEARTBEAT_SECONDS`` (15s
+    default), so the 60s default tolerates four missed beats.
+    """
+    return int(
+        getattr(
+            settings,
+            "RUNSCHEDULES_WORKER_LOST_SECONDS",
+            DEFAULT_WORKER_LOST_SECONDS,
+        )
+    )
+
+
+def worker_log_dir():
+    """Directory for per-run worker logs (stdout/stderr of the subprocess)."""
+    configured = getattr(settings, "RUNSCHEDULES_WORKER_LOG_DIR", "")
+    if configured:
+        return Path(configured)
+    base = Path(settings.BASE_DIR) / "logs"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        return base
+    except OSError:
+        return Path(tempfile.gettempdir())
+
+
+def worker_log_path(run_id):
+    return worker_log_dir() / f"runschedules-worker-{int(run_id)}.log"
+
+
+def worker_log_tail(run_id, max_chars=200):
+    """Last chars of a run's worker log ('' when absent/unreadable)."""
+    try:
+        data = worker_log_path(run_id).read_bytes()[-4096:]
+    except OSError:
+        return ""
+    text = data.decode("utf-8", errors="replace").strip()
+    return text[-max_chars:] if text else ""
 
 
 # ---------------------------------------------------------------------------
@@ -186,17 +254,80 @@ def _heartbeat_loop(key, token, stop, lost):
 
 
 def spawn_worker(run_id):
-    """Spawn the detached worker subprocess for one RunRequest."""
+    """Spawn the detached worker subprocess for one RunRequest.
+
+    stdout/stderr go to a per-run log file (NOT DEVNULL): when the worker
+    dies at boot — wrong interpreter under mod_wsgi, missing environment,
+    import error — that log is the only diagnostic, and reap_dead_worker()
+    surfaces its tail in the run detail shown in the console.
+    """
     manage_py = Path(settings.BASE_DIR) / "manage.py"
-    return subprocess.Popen(
-        [sys.executable, str(manage_py), "runschedules_worker", str(run_id)],
-        cwd=str(settings.BASE_DIR),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        close_fds=True,
+    with open(worker_log_path(run_id), "ab") as log:
+        return subprocess.Popen(
+            [
+                worker_python(),
+                str(manage_py),
+                "runschedules_worker",
+                str(run_id),
+            ],
+            cwd=str(settings.BASE_DIR),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+
+
+def reap_dead_worker(run, now=None):
+    """Fail fast when the worker process for ``run`` is gone.
+
+    Called from the status endpoints. Without this, a worker that dies at
+    boot leaves the run pending until the hourly cleanup command notices
+    the stale lock — up to ~an hour later — and only then marks it
+    "worker lost (stale lock cleaned up)" with no diagnostic. Returns True
+    when the run was reaped.
+    """
+    if run.status not in ("pending", "running"):
+        return False
+    now = now or timezone.now()
+    lock = None
+    if run.lock_token:
+        lock = RunLock.objects.filter(
+            key=run.action_name, owner_token=run.lock_token
+        ).first()
+    if run.status == "pending":
+        # The claim heartbeat was set at spawn time; the worker refreshes it
+        # at boot (boot handshake in execute_run). No refresh within the boot
+        # timeout means the worker never started.
+        timeout = worker_boot_timeout_seconds()
+        reference = lock.heartbeat if lock is not None else run.created_at
+        reason = f"worker did not start within {timeout}s"
+    else:
+        # A live worker heartbeats every heartbeat_seconds(); several missed
+        # beats mean the process is gone.
+        timeout = worker_lost_seconds()
+        reference = (
+            lock.heartbeat
+            if lock is not None
+            else (run.started_at or run.created_at)
+        )
+        reason = f"worker lost (no heartbeat for {timeout}s)"
+    if now - reference <= timedelta(seconds=timeout):
+        return False
+    tail = worker_log_tail(run.id)
+    detail = reason + (f"; log: {tail}" if tail else "; no worker log output")
+    run.status = "failed"
+    run.detail = detail[:255]
+    run.finished_at = now
+    run.lock_token = None
+    run.save(update_fields=["status", "detail", "finished_at", "lock_token"])
+    if lock is not None:
+        release_lock(lock.key, lock.owner_token)
+    logger.warning(
+        "runschedules: reaped dead worker for run %s: %s", run.id, detail
     )
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -288,6 +419,12 @@ def execute_run(run_id):
         run.finished_at = now
         run.save(update_fields=["status", "detail", "finished_at"])
         return
+
+    # Boot handshake: refresh the claim immediately so the status endpoints
+    # can distinguish a live worker from one that never started
+    # (reap_dead_worker fails pending runs whose heartbeat was never
+    # refreshed within the boot timeout).
+    RunLock.objects.filter(key=key, owner_token=token).update(heartbeat=now)
 
     # Remember the core schedule state before the run: the core command
     # sets Scheduler.last_execution on success, and unless the operator
