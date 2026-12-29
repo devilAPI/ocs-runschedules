@@ -13,7 +13,13 @@ class RunschedulesConfig(AppConfig):
     verbose_name = "RunSchedules"
 
     def ready(self):
-        # Nothing to register: the extension drives the core `automation`
-        # management command as a subprocess and never injects task classes
-        # into the core namespace.
-        pass
+        # Runtime-only registration of the runschedulesCleanup automation
+        # task in the core automation.tasks namespace (no core file edits).
+        # Defensive: a core without the automation app must not prevent the
+        # extension from loading; the failure is logged loudly instead.
+        try:
+            from .tasks import register_task
+
+            register_task()
+        except Exception:
+            logger.exception("runschedules: could not register the automation task")

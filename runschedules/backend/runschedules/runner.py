@@ -129,6 +129,43 @@ def release_lock(key, token):
         logger.exception("runschedules: could not release lock for %s", key)
 
 
+def cleanup_stale_locks(now=None, dry_run=False):
+    """Release locks whose heartbeat went stale; mark their runs failed.
+
+    Returns a list of {"key", "run_id", "heartbeat"} dicts for the locks
+    that were (or, with dry_run, would be) cleaned. Shared by the
+    runschedules_cleanup command and the runschedulesCleanup automation
+    task so both paths behave identically.
+    """
+    now = now or timezone.now()
+    stale_before = now - lock_stale_delta()
+    cleaned = []
+    stale_locks = list(
+        RunLock.objects.filter(heartbeat__lt=stale_before).select_related("run")
+    )
+    for lock in stale_locks:
+        cleaned.append(
+            {
+                "key": lock.key,
+                "run_id": getattr(lock.run, "id", None),
+                "heartbeat": lock.heartbeat,
+            }
+        )
+        if dry_run:
+            continue
+        run = lock.run
+        if run is not None and run.status in ("pending", "running"):
+            run.status = "failed"
+            run.detail = "worker lost (stale lock cleaned up)"
+            run.finished_at = now
+            run.lock_token = None
+            run.save(
+                update_fields=["status", "detail", "finished_at", "lock_token"]
+            )
+        release_lock(lock.key, lock.owner_token)
+    return cleaned
+
+
 def _heartbeat_loop(key, token, stop, lost):
     """Keep the claim alive while the run executes; flag loss on error."""
     try:
