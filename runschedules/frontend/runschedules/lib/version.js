@@ -1,0 +1,10 @@
+// Version of the console code in this build.
+//
+// Keep in step with runschedules/backend/runschedules/extension.json —
+// tests/version.test.mjs asserts the two match, so a release cannot ship
+// them out of sync. The Version & updates card compares this value with
+// the version the backend reports, which makes a half-finished deployment
+// visible: files copied but the application server not restarted leaves
+// the backend on the previous code, and the console could otherwise only
+// say "unknown".
+export const CONSOLE_VERSION = "1.0.0"
