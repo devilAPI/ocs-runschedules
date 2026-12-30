@@ -17,6 +17,7 @@ Design (see docs/FINDINGS.md §6):
 """
 
 import logging
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -88,13 +89,33 @@ def confirm_required_actions():
 def worker_python():
     """Interpreter for the worker subprocess.
 
-    Defaults to ``sys.executable`` (correct for venv-based servers). Set
-    ``RUNSCHEDULES_WORKER_PYTHON`` when the web process runs embedded (e.g.
-    mod_wsgi) where ``sys.executable`` is not the project's python — a wrong
-    interpreter makes the worker die at boot, which previously failed
-    silently (stdio went to DEVNULL).
+    Resolution order:
+
+    1. ``RUNSCHEDULES_WORKER_PYTHON`` setting (explicit operator override)
+    2. ``sys.executable`` when it is a python binary (venv-based servers)
+    3. first ``python3``/``python`` on PATH
+
+    Case (3) covers embedded web servers (Apache/mod_wsgi), where
+    ``sys.executable`` is the *server* binary (e.g. /usr/sbin/apache2):
+    spawning [apache2, manage.py, runschedules_worker, ...] dies at exec
+    with zero output — the exact "no worker log output" failure. A PATH
+    python is not guaranteed to carry the project's dependencies, but a
+    wrong-but-python interpreter at least produces an ImportError in the
+    worker log (surfaced in the run detail), and runschedules_doctor
+    reports the resolution so the operator can pin the right one via
+    ``RUNSCHEDULES_WORKER_PYTHON``.
     """
-    return getattr(settings, "RUNSCHEDULES_WORKER_PYTHON", "") or sys.executable
+    configured = getattr(settings, "RUNSCHEDULES_WORKER_PYTHON", "")
+    if configured:
+        return configured
+    exe = sys.executable
+    if exe and Path(exe).name.lower().startswith("python"):
+        return exe
+    for name in ("python3", "python"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return exe
 
 
 def worker_boot_timeout_seconds():

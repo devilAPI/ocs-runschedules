@@ -264,6 +264,36 @@ automation task and drives the **real** core `automation --force` command
 through the extension worker, asserting the task executed, core History rows
 and `last_execution` were written, and the audit row reflects the outcome.
 
+## Troubleshooting
+
+If every manual run fails with `worker did not start within 60s; no
+worker log output` or `worker lost (stale lock cleaned up)`, the worker
+subprocess is dying at boot. Run:
+
+```bash
+manage.py runschedules_doctor
+```
+
+It prints the resolved worker interpreter, `manage.py`, the log dir and
+its writability, DB connectivity, lock/heartbeat settings, the registry
+version, and a self-test of the interpreter — one pasteable report.
+
+The classic cause is **Apache/mod_wsgi**: inside the web server
+`sys.executable` is the *server* binary (`/usr/sbin/apache2`), not python,
+so the spawned worker died at exec with zero output. The extension now
+detects this and falls back to the first `python3` on PATH; pin the exact
+interpreter instead with:
+
+```python
+RUNSCHEDULES_WORKER_PYTHON = "/path/to/venv/bin/python"
+```
+
+If the fallback interpreter lacks the project's dependencies, the worker
+log (`logs/runschedules-worker-<id>.log`) shows the `ImportError`, and
+the run detail surfaces its tail. Doctor also flags an unwritable log
+dir — point `RUNSCHEDULES_WORKER_LOG_DIR` somewhere writable when
+`<BASE_DIR>/logs` is not.
+
 ## Compatibility and limits
 
 - OCS Inventory **3.x** (Django + DRF + Vue console). No v2 (Perl/PHP) plugin
