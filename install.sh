@@ -831,6 +831,48 @@ else
   fail "runschedules routes are not mounted/reversible in the Django URL resolver: $ROUTE_OUT"
 fi
 
+# worker interpreter check (v1.1.3 failure mode): under an embedded
+# application server (uwsgi, Apache/mod_wsgi, ...) the WEB process's
+# sys.executable is the SERVER binary, not python, so the worker
+# spawned from a "Run now" request dies at exec with zero output
+# ("worker did not start within 60s"). runner.py falls back to a PATH
+# python, but that one may lack the project dependencies - the correct
+# fix is an explicit RUNSCHEDULES_WORKER_PYTHON in the live settings.
+# Best-effort process scan + settings read; NEVER fails the install,
+# but a detected embedded server without the setting is a prominent
+# warning with the exact remedy.
+STEP="worker interpreter check"
+EMBEDDED_EXE=""
+for pid in $(pgrep -f 'uwsgi|gunicorn|uvicorn|daphne|apache|httpd|nginx|ocsinventory' 2>/dev/null || true); do
+  # race-safe: the process may vanish between pgrep and the read
+  [ -r "/proc/$pid/cmdline" ] || continue
+  cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+  cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+  printf '%s %s' "$cwd" "$cmd" | grep -qF "$BACKEND" || continue
+  exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+  is_python_bin "${exe##*/}" && continue
+  EMBEDDED_EXE="$exe"
+  break
+done
+WP_OUT="$("$PYTHON" "$MANAGEPY" shell -c '
+from django.conf import settings
+import sys
+v = getattr(settings, "RUNSCHEDULES_WORKER_PYTHON", "")
+print("RUNSCHEDULES_WP_CONFIGURED " + v if v else "RUNSCHEDULES_WP_UNSET")' 2>/dev/null || true)"
+if printf '%s' "$WP_OUT" | grep -q "RUNSCHEDULES_WP_CONFIGURED"; then
+  ok "RUNSCHEDULES_WORKER_PYTHON is set: $(printf '%s' "$WP_OUT" | awk '{print $2}')"
+elif [ -n "$EMBEDDED_EXE" ]; then
+  warn "embedded application server detected: $EMBEDDED_EXE"
+  warn "the WEB process's sys.executable is NOT a python binary - every"
+  warn "\"Run now\" would spawn the worker with it and fail at boot"
+  warn "fix BEFORE the first run: add to the Django settings, then restart"
+  warn "the application server:"
+  info "  echo 'RUNSCHEDULES_WORKER_PYTHON = \"$PYTHON\"' >> <settings.py>"
+  info "(exact settings file and interpreter: $PYTHON $MANAGEPY runschedules_doctor)"
+else
+  info "no embedded application server detected; if runs fail with"
+  info "\"worker did not start\", run: $PYTHON $MANAGEPY runschedules_doctor"
+fi
 # ------------------------------------------------------------- summary
 echo
 echo "Installed runschedules $VERSION successfully."
