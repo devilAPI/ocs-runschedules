@@ -45,19 +45,18 @@ def test_doctor_fails_when_interpreter_is_broken(db):
 
 
 def test_doctor_reports_unwritable_log_dir(db, tmp_path):
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    log_dir.chmod(0o500)
+    # a log dir whose PARENT is a regular file cannot be created, even by
+    # root (a chmod-based test passes as root, which ignores mode bits)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("regular file")
+    log_dir = blocker / "logs"
     out = StringIO()
-    try:
-        with override_settings(RUNSCHEDULES_WORKER_LOG_DIR=str(log_dir)):
-            # unwritable log dir is fatal (spawn writes the worker log
-            # there), so the command reports and exits non-zero
-            with pytest.raises(Exception, match="log dir not writable"):
-                call_command("runschedules_doctor", stdout=out)
-        assert "not writable" in out.getvalue()
-    finally:
-        log_dir.chmod(0o700)
+    with override_settings(RUNSCHEDULES_WORKER_LOG_DIR=str(log_dir)):
+        # unwritable log dir is fatal (spawn writes the worker log
+        # there), so the command reports and exits non-zero
+        with pytest.raises(Exception, match="log dir not writable"):
+            call_command("runschedules_doctor", stdout=out)
+    assert "not writable" in out.getvalue()
 
 
 def test_doctor_reports_missing_manage_py(db, tmp_path, settings):
